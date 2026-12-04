@@ -116,7 +116,7 @@ class FlinkPlatformDashboardTest(unittest.TestCase):
     def test_peak_allocated_is_the_maximum_of_the_allocated_series(self):
         peak = self.by_title["Peak allocated cores"]["targets"][0]["expr"]
         series = self.by_title["Allocated and in-use cores"]["targets"][0]["expr"]
-        self.assertEqual(peak, f"max_over_time(({series})[$__range:$__interval])")
+        self.assertEqual(peak, f"max_over_time(({series})[$__range:1m])")
 
     def test_namespace_variable_defaults_to_all(self):
         (variable,) = self.dashboard["templating"]["list"]
