@@ -274,7 +274,7 @@ The **Flink Platform** dashboard is the platform owner's view: it covers every F
 
 Allocated cores are the CPU requests of running `flink-main-container` containers, from kube-state-metrics (`kube_pod_container_resource_requests`). Cores in use come from cAdvisor (`container_cpu_usage_seconds_total`). Both exist for every pod without a Flink metrics reporter. The per-cluster and per-component figures join those series to the Flink pod metrics on `namespace` and `pod`, so they cover only pods that report Flink metrics.
 
-**Peak allocated cores** is the maximum of the allocated-cores series over the dashboard time range, sampled every minute, so it can't look back further than Prometheus retention. Pending pods don't count as allocated. `scripts/tests/test_flink_platform_dashboard.py` checks the queries and layout.
+**Peak allocated cores** is the maximum of the allocated-cores series over the dashboard time range, sampled every minute and never below the latest value, so it can't look back further than Prometheus retention. Pending pods don't count as allocated. `scripts/tests/test_flink_platform_dashboard.py` checks the queries and layout.
 
 #### Operator metrics
 

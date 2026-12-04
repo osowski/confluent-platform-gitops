@@ -114,9 +114,13 @@ class FlinkPlatformDashboardTest(unittest.TestCase):
                     self.assertIn(fragment, queried)
 
     def test_peak_allocated_is_the_maximum_of_the_allocated_series(self):
+        # The minute samples can trail the series by up to a minute, so the
+        # peak also takes the latest value and never reads below "now".
         peak = self.by_title["Peak allocated cores"]["targets"][0]["expr"]
         series = self.by_title["Allocated and in-use cores"]["targets"][0]["expr"]
-        self.assertEqual(peak, f"max_over_time(({series})[$__range:1m])")
+        sampled = f'label_replace(max_over_time(({series})[$__range:1m]), "at", "sampled", "", "")'
+        latest = f'label_replace({series}, "at", "latest", "", "")'
+        self.assertEqual(peak, f"max({sampled} or {latest})")
 
     def test_namespace_variable_defaults_to_all(self):
         (variable,) = self.dashboard["templating"]["list"]
