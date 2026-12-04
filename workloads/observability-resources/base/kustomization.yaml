@@ -3,5 +3,6 @@ kind: Kustomization
 
 resources:
   - grafana-dashboard.yaml
+  - grafana-dashboard-flink-platform.yaml
   - podmonitor-operator.yaml
   - podmonitor-flink.yaml

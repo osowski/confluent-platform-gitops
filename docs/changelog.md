@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Flink Platform Grafana dashboard** ([#581](https://github.com/osowski/confluent-platform-gitops/issues/581)): a platform owner's view of CP Flink on every cluster, with the peak CPU cores allocated to Flink in the selected time range, cores in use over time, and fleet inventory and health.
+  Each cluster in its inventory table links to the per-job **Flink** dashboard ([docs](confluent-flink.md#flink-platform-dashboard)).
 - **`ttm` model server for the Flink AI functions** ([#574](https://github.com/osowski/confluent-platform-gitops/issues/574)): `flink-resources` runs `model-server-ttm` on every cluster, with its model download kept on a PVC and ingress limited to Flink pods where the CNI enforces NetworkPolicy.
   Flink SQL reaches it at `http://model-server-ttm.flink.svc.cluster.local:8080/v1/forecast`.
 - **AI functions in the `default` Flink environment** ([#575](https://github.com/osowski/confluent-platform-gitops/issues/575)): `default` can run `AI_FORECAST` and `AI_DETECT_ANOMALIES` once `flink-resources` has synced and the `ttm` model server is Ready, with no manual steps.
