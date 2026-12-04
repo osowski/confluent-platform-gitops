@@ -117,10 +117,43 @@ class FlinkPlatformDashboardTest(unittest.TestCase):
         # The minute samples can trail the series by up to a minute, so the
         # peak also takes the latest value and never reads below "now".
         peak = self.by_title["Peak allocated cores"]["targets"][0]["expr"]
-        series = self.by_title["Allocated and in-use cores"]["targets"][0]["expr"]
+        chart = self.by_title["Allocated and in-use cores"]["targets"][0]["expr"]
+        series = chart.removesuffix(" or vector(0)")
+        self.assertNotEqual(series, chart)
         sampled = f'label_replace(max_over_time(({series})[$__range:1m]), "at", "sampled", "", "")'
         latest = f'label_replace({series}, "at", "latest", "", "")'
         self.assertEqual(peak, f"max({sampled} or {latest})")
+
+    def test_cores_in_use_count_running_pods_only(self):
+        for title, expr in exprs(self.panels):
+            if IN_USE not in expr or "Status_JVM_CPU_Load" in expr:
+                continue
+            with self.subTest(panel=title):
+                self.assertIn('kube_pod_status_phase{phase="Running"', expr)
+
+    def test_capacity_series_drop_to_zero_when_flink_pods_are_gone(self):
+        fallback = {
+            "Allocated cores now": " or vector(0)",
+            "Cores in use now": " or vector(0)",
+            "Utilization now": " or vector(0)",
+            "Allocated and in-use cores": " or vector(0)",
+            "Allocated cores by namespace": " or sum by (namespace) (0 * max_over_time(",
+            "Cores in use by namespace": " or sum by (namespace) (0 * max_over_time(",
+            "Allocated cores by component": " or sum by (component) (0 * max_over_time(",
+        }
+        for title, fragment in fallback.items():
+            for _, expr in exprs([self.by_title[title]]):
+                with self.subTest(panel=title):
+                    self.assertIn(fragment, expr)
+
+    def test_chart_legends_show_max_and_last(self):
+        # "lastNotNull" renders as "Last *" and keeps showing a value for a
+        # series that has ended.
+        charts = [panel for panel in self.panels if panel["type"] == "timeseries"]
+        self.assertTrue(charts)
+        for panel in charts:
+            with self.subTest(panel=panel["title"]):
+                self.assertEqual(panel["options"]["legend"]["calcs"], ["max", "last"])
 
     def test_namespace_variable_defaults_to_all(self):
         (variable,) = self.dashboard["templating"]["list"]

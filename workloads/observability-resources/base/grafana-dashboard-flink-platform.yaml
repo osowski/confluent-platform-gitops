@@ -243,7 +243,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "max(label_replace(max_over_time((sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[5m])))[$__range:1m]), \"at\", \"sampled\", \"\", \"\") or label_replace(sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[5m])), \"at\", \"latest\", \"\", \"\"))",
+              "expr": "max(label_replace(max_over_time((sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[5m]) * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1)))[$__range:1m]), \"at\", \"sampled\", \"\", \"\") or label_replace(sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[5m]) * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1)), \"at\", \"latest\", \"\", \"\"))",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -258,7 +258,7 @@ data:
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "description": "CPU cores used by every JobManager and TaskManager container, averaged over 5 minutes.",
+          "description": "CPU cores used by every running JobManager and TaskManager container, averaged over 5 minutes.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -307,7 +307,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[5m])) or vector(0)",
+              "expr": "sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[5m]) * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1)) or vector(0)",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -322,7 +322,7 @@ data:
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "description": "Cores in use as a share of allocated cores.",
+          "description": "Cores in use as a share of allocated cores. 0% when no Flink pod is running.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -383,7 +383,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[5m])) / sum (kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1))",
+              "expr": "(sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[5m]) * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1)) / sum (kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1))) or vector(0)",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -497,7 +497,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -515,7 +515,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum (kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1))",
+              "expr": "sum (kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1)) or vector(0)",
               "legendFormat": "Allocated",
               "refId": "A",
               "range": true
@@ -526,7 +526,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[$__rate_interval]))",
+              "expr": "sum (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[$__rate_interval]) * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1)) or vector(0)",
               "legendFormat": "In use",
               "refId": "B",
               "range": true
@@ -576,7 +576,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -594,7 +594,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum by (namespace) (kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1))",
+              "expr": "sum by (namespace) (kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"} * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1)) or sum by (namespace) (0 * max_over_time(kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"}[$__range]))",
               "legendFormat": "{{namespace}}",
               "refId": "A",
               "range": true
@@ -644,7 +644,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -662,7 +662,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum by (namespace) (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[$__rate_interval]))",
+              "expr": "sum by (namespace) (rate(container_cpu_usage_seconds_total{container=\"flink-main-container\", namespace=~\"$namespace\"}[$__rate_interval]) * on (namespace, pod) group_left () (kube_pod_status_phase{phase=\"Running\", namespace=~\"$namespace\"} == 1)) or sum by (namespace) (0 * max_over_time(kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"}[$__range]))",
               "legendFormat": "{{namespace}}",
               "refId": "A",
               "range": true
@@ -712,7 +712,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -730,7 +730,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum by (component) (kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"} * on (namespace, pod) group_left (component) group by (namespace, pod, app, component) ({__name__=~\"flink_(jobmanager|taskmanager)_Status_JVM_CPU_Load\", job=\"flink\", namespace=~\"$namespace\"}))",
+              "expr": "sum by (component) (kube_pod_container_resource_requests{container=\"flink-main-container\", resource=\"cpu\", namespace=~\"$namespace\"} * on (namespace, pod) group_left (component) group by (namespace, pod, app, component) ({__name__=~\"flink_(jobmanager|taskmanager)_Status_JVM_CPU_Load\", job=\"flink\", namespace=~\"$namespace\"})) or sum by (component) (0 * max_over_time({__name__=~\"flink_(jobmanager|taskmanager)_Status_JVM_CPU_Load\", job=\"flink\", namespace=~\"$namespace\"}[$__range]))",
               "legendFormat": "{{component}}",
               "refId": "A",
               "range": true
@@ -1350,7 +1350,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -1368,7 +1368,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "count(count by (namespace, app) (flink_jobmanager_numRegisteredTaskManagers{job=\"flink\", namespace=~\"$namespace\"}))",
+              "expr": "count(count by (namespace, app) (flink_jobmanager_numRegisteredTaskManagers{job=\"flink\", namespace=~\"$namespace\"})) or vector(0)",
               "legendFormat": "Flink clusters",
               "refId": "A",
               "range": true
@@ -1379,7 +1379,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum(flink_jobmanager_numRegisteredTaskManagers{job=\"flink\", namespace=~\"$namespace\"})",
+              "expr": "sum(flink_jobmanager_numRegisteredTaskManagers{job=\"flink\", namespace=~\"$namespace\"}) or vector(0)",
               "legendFormat": "TaskManagers",
               "refId": "B",
               "range": true
@@ -1390,7 +1390,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum(flink_jobmanager_numRunningJobs{job=\"flink\", namespace=~\"$namespace\"})",
+              "expr": "sum(flink_jobmanager_numRunningJobs{job=\"flink\", namespace=~\"$namespace\"}) or vector(0)",
               "legendFormat": "Running jobs",
               "refId": "C",
               "range": true
@@ -1439,7 +1439,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -1457,7 +1457,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum(flink_jobmanager_taskSlotsTotal{job=\"flink\", namespace=~\"$namespace\"})",
+              "expr": "sum(flink_jobmanager_taskSlotsTotal{job=\"flink\", namespace=~\"$namespace\"}) or vector(0)",
               "legendFormat": "Total",
               "refId": "A",
               "range": true
@@ -1468,7 +1468,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum(flink_jobmanager_taskSlotsTotal{job=\"flink\", namespace=~\"$namespace\"}) - sum(flink_jobmanager_taskSlotsAvailable{job=\"flink\", namespace=~\"$namespace\"})",
+              "expr": "(sum(flink_jobmanager_taskSlotsTotal{job=\"flink\", namespace=~\"$namespace\"}) - sum(flink_jobmanager_taskSlotsAvailable{job=\"flink\", namespace=~\"$namespace\"})) or vector(0)",
               "legendFormat": "In use",
               "refId": "B",
               "range": true
@@ -1799,7 +1799,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -1867,7 +1867,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -1935,7 +1935,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
@@ -2002,7 +2002,7 @@ data:
             "legend": {
               "calcs": [
                 "max",
-                "lastNotNull"
+                "last"
               ],
               "displayMode": "table",
               "placement": "bottom",
