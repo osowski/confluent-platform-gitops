@@ -232,6 +232,7 @@ Prometheus scrapes every Flink JobManager and TaskManager in the cluster: FlinkA
 |------|---------|
 | `podmonitor-flink.yaml` | Selects pods labelled `type: flink-native-kubernetes` in every namespace and scrapes the Prometheus reporter on port 9249; sets `job="flink"` via `relabelings` |
 | `grafana-dashboard.yaml` | ConfigMap with the **Flink** Grafana dashboard; loaded automatically via the `grafana_dashboard: "1"` label |
+| `grafana-dashboard-flink-platform.yaml` | ConfigMap with the **Flink Platform** Grafana dashboard, loaded the same way; see [Flink Platform dashboard](#flink-platform-dashboard) |
 
 A Flink cluster only needs the Prometheus reporter in its `flinkConfiguration` (`metrics.reporter.prom.factory.class` and `metrics.reporter.prom.port: "9249-9250"`); no per-namespace Service is required. The Flink pods don't declare 9249 as a container port, so the PodMonitor keeps the `flink-main-container` and points each target at `<podIP>:9249`.
 
@@ -260,6 +261,20 @@ The Kafka panels show data only for jobs with a Kafka source. Event-time lag sho
 Every query on a per-job metric (`flink_jobmanager_job_*`, `flink_taskmanager_job_*`) filters on all three variables. `scripts/tests/test_flink_dashboard.py` fails on any that doesn't.
 
 > **Note**: If you import the upstream jmx-monitoring-stacks dashboards directly, their `env` label variable queries must be updated to use `app` instead, as this stack does not add an `env` label to scraped metrics.
+
+#### Flink Platform dashboard
+
+The **Flink Platform** dashboard is the platform owner's view: it covers every Flink cluster at once and has no per-job panels. Its one variable, `namespace`, defaults to all namespaces. The **Cluster inventory** table links each cluster to the **Flink** dashboard.
+
+| Row | Shows |
+|-----|-------|
+| **Capacity** | Peak allocated cores in the time range, allocated cores now, peak and current cores in use, utilization, and both over time and by namespace |
+| **Fleet inventory** | Flink clusters, namespaces, TaskManagers, running jobs and task slots, plus one table row per cluster |
+| **Fleet health** | Jobs that restarted, jobs with backpressure, failed checkpoints and pending TaskManagers, and each by cluster over time |
+
+Allocated cores are the CPU requests of running `flink-main-container` containers, from kube-state-metrics (`kube_pod_container_resource_requests`). Cores in use come from cAdvisor (`container_cpu_usage_seconds_total`). Both exist for every pod without a Flink metrics reporter. The per-cluster and per-component figures join those series to the Flink pod metrics on `namespace` and `pod`, so they cover only pods that report Flink metrics.
+
+**Peak allocated cores** is the maximum of the allocated-cores series over the dashboard time range, so it can't look back further than Prometheus retention. `scripts/tests/test_flink_platform_dashboard.py` checks the queries and layout.
 
 #### Operator metrics
 
