@@ -83,8 +83,7 @@ data:
                   }
                 ]
               },
-              "unit": "none",
-              "decimals": 2
+              "unit": "none"
             },
             "overrides": []
           },
@@ -147,8 +146,7 @@ data:
                   }
                 ]
               },
-              "unit": "none",
-              "decimals": 2
+              "unit": "none"
             },
             "overrides": []
           },
@@ -494,7 +492,7 @@ data:
             "y": 5
           },
           "id": 8,
-          "interval": "1m",
+          "interval": "30s",
           "options": {
             "legend": {
               "calcs": [
@@ -573,7 +571,7 @@ data:
             "y": 14
           },
           "id": 9,
-          "interval": "1m",
+          "interval": "30s",
           "options": {
             "legend": {
               "calcs": [
@@ -641,7 +639,7 @@ data:
             "y": 14
           },
           "id": 10,
-          "interval": "1m",
+          "interval": "30s",
           "options": {
             "legend": {
               "calcs": [
@@ -1781,7 +1779,8 @@ data:
                 "stacking": {
                   "group": "A",
                   "mode": "none"
-                }
+                },
+                "axisSoftMax": 1
               },
               "min": 0,
               "unit": "none"
@@ -1790,7 +1789,7 @@ data:
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 6,
             "x": 0,
             "y": 49
           },
@@ -1848,7 +1847,8 @@ data:
                 "stacking": {
                   "group": "A",
                   "mode": "none"
-                }
+                },
+                "axisSoftMax": 1
               },
               "min": 0,
               "unit": "none"
@@ -1857,8 +1857,8 @@ data:
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
-            "x": 8,
+            "w": 6,
+            "x": 6,
             "y": 49
           },
           "id": 28,
@@ -1899,6 +1899,74 @@ data:
             "type": "prometheus",
             "uid": "prometheus"
           },
+          "description": "Checkpoints that failed per interval, summed per Flink cluster.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineInterpolation": "stepAfter",
+                "lineWidth": 1,
+                "fillOpacity": 5,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "axisSoftMax": 1
+              },
+              "min": 0,
+              "unit": "none"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 12,
+            "y": 49
+          },
+          "id": 29,
+          "interval": "1m",
+          "options": {
+            "legend": {
+              "calcs": [
+                "max",
+                "lastNotNull"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "editorMode": "code",
+              "expr": "round(sum by (namespace, app) (increase(flink_jobmanager_job_numberOfFailedCheckpoints{job=\"flink\", namespace=~\"$namespace\"}[$__rate_interval])))",
+              "legendFormat": "{{namespace}}/{{app}}",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "title": "Failed checkpoints by cluster",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "description": "Duration of the slowest last checkpoint among each cluster's jobs.",
           "fieldConfig": {
             "defaults": {
@@ -1924,11 +1992,11 @@ data:
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
-            "x": 16,
+            "w": 6,
+            "x": 18,
             "y": 49
           },
-          "id": 29,
+          "id": 30,
           "interval": "1m",
           "options": {
             "legend": {
