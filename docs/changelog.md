@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Spare Flink slots for ad-hoc Device Trust Mesh queries on `eks-demo`** ([#583](https://github.com/osowski/confluent-platform-gitops/issues/583)): `dtm-shared-pool` keeps one idle TaskManager, so a query in a CMF workspace or from the SQL Assistant starts at once instead of waiting for a new TaskManager pod.
 - **Flink Platform Grafana dashboard** ([#581](https://github.com/osowski/confluent-platform-gitops/issues/581)): a platform owner's view of CP Flink on every cluster, with the peak CPU cores allocated to Flink in the selected time range, cores in use over time, and fleet inventory and health.
   Each cluster in its inventory table links to the per-job **Flink** dashboard ([docs](confluent-flink.md#flink-platform-dashboard)).
 - **`ttm` model server for the Flink AI functions** ([#574](https://github.com/osowski/confluent-platform-gitops/issues/574)): `flink-resources` runs `model-server-ttm` on every cluster, with its model download kept on a PVC and ingress limited to Flink pods where the CNI enforces NetworkPolicy.
