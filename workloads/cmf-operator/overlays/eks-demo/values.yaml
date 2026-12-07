@@ -122,6 +122,34 @@ cmf:
       basicAuthEnabled: false
       ssoEnabled: true
 
+  # Interim SQL Assistant model for eks-demo: qwen2.5-coder:7b on the
+  # in-cluster Ollama, with no Google API key. It stays until the keyless
+  # Vertex AI path in ADR-0027 is decided.
+  # - qwen2.5-coder has no thinking mode. CMF has no option to turn thinking
+  #   off, so a thinking model such as the agents' qwen3:4b would think on
+  #   every call.
+  # - CMF can't pass num_ctx. The Ollama Deployment's OLLAMA_CONTEXT_LENGTH
+  #   gives this model a 16384-token context; maxInputTokens leaves room for
+  #   the reply.
+  # - On the T4 this model (12 GB loaded) and the agents' qwen3:4b (5.4 GB)
+  #   don't fit together, so stop the Device Trust Mesh agents while using
+  #   the SQL Assistant.
+  # CMF builds only the entry that cmf.sql.assistant.model names, so the base
+  # gemini-flash entry and its placeholder key Secret stay but are unused.
+  ai:
+    models:
+      ollama-sql:
+        provider: ollama
+        model: qwen2.5-coder:7b
+        endpoint: http://ollama.ollama.svc.cluster.local:11434
+        maxInputTokens: 12000
+        timeout: 3m
+        options:
+          temperature: "0"
+  sql:
+    assistant:
+      model: ollama-sql
+
 # Mount MDS token secret for public key validation of MDS-signed SSO tokens
 mountedVolumes:
   volumes:

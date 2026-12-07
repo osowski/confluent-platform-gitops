@@ -719,8 +719,10 @@ The eks-demo mesh requires the GPU node group. There is no CPU Ollama fallback.
 | Node group | `gpu`: one `g4dn.xlarge` (T4), fixed size 1, no autoscaling |
 | Node label / taint | `accelerator=nvidia` / `nvidia.com/gpu=present:NoSchedule` |
 | Ollama | `nvidia.com/gpu: 1`, `OLLAMA_NUM_PARALLEL=4`, model cache on a `gp3` PVC |
-| Model | `qwen3:4b`, pulled by the PostSync `ollama-model-pull` Job |
+| Model | `qwen3:4b`, pulled by the PostSync `ollama-model-pull` Job. The Job also pulls `qwen2.5-coder:7b` for the CMF SQL Assistant |
 | Agents | `LLM_ENDPOINT` is `http://ollama.ollama.svc.cluster.local:11434` through the `ollama-in-cluster-mode` component |
+
+For now, the CMF SQL Assistant on eks-demo uses the same Ollama ([ADR-0027](../../adrs/0027-eks-demo-sql-assistant-on-in-cluster-ollama.md), temporary until [#589](https://github.com/osowski/confluent-platform-gitops/issues/589)). The T4 can't hold both models, so stop the agents while the SQL Assistant is in use ([runbook](../cmf-operator/README.md#eks-demo-sql-assistant-on-ollama-interim)).
 
 ### Access
 

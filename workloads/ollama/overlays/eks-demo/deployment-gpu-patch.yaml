@@ -26,6 +26,11 @@ spec:
         # agents' 30s timeout.
         - name: OLLAMA_KEEP_ALIVE
           value: "-1"
+        # Context for requests that don't set num_ctx: the CMF SQL Assistant
+        # can't, and its prompt doesn't fit the 4096 default Ollama picks on a
+        # 16 GB GPU. The agents send num_ctx 4096 themselves. See ADR-0027.
+        - name: OLLAMA_CONTEXT_LENGTH
+          value: "16384"
         resources:
           limits:
             nvidia.com/gpu: 1

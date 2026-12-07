@@ -151,7 +151,7 @@ In the ArgoCD UI:
 
 ### Turn on the CMF SQL Assistant (optional)
 
-Bringup needs no Gemini API key: CMF starts with a placeholder key, and the SQL Assistant tab answers with an invalid-key error until a real one is set. To turn the assistant on, follow [SQL Assistant API key](../../workloads/cmf-operator/README.md#sql-assistant-api-key); on this cluster, set `CTX` and `HTTPS_PROXY` as its first lines describe.
+On this cluster the SQL Assistant runs on the in-cluster Ollama (`qwen2.5-coder:7b`) and needs no Gemini API key. **This is temporary** until [#589](https://github.com/osowski/confluent-platform-gitops/issues/589) settles a keyless Vertex AI path ([ADR-0027](../../adrs/0027-eks-demo-sql-assistant-on-in-cluster-ollama.md)). It needs the GPU node group and the `ollama` app synced, and it can't share the GPU with the Device Trust Mesh agents: before using it, stop the agents as in [eks-demo: SQL Assistant on Ollama (interim)](../../workloads/cmf-operator/README.md#eks-demo-sql-assistant-on-ollama-interim).
 
 ## Environment Access
 

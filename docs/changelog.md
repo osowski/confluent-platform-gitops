@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **CMF SQL Assistant without a Gemini key on `eks-demo`, temporarily** ([#588](https://github.com/osowski/confluent-platform-gitops/issues/588)): the assistant runs `qwen2.5-coder:7b` on the in-cluster Ollama until [#589](https://github.com/osowski/confluent-platform-gitops/issues/589) settles a keyless Vertex AI path.
+  It can't share the GPU with the Device Trust Mesh agents, so stop them first ([runbook](../workloads/cmf-operator/README.md#eks-demo-sql-assistant-on-ollama-interim)).
 - **Spare Flink slots for ad-hoc Device Trust Mesh queries on `eks-demo`** ([#583](https://github.com/osowski/confluent-platform-gitops/issues/583)): `dtm-shared-pool` keeps one idle TaskManager, so a query in a CMF workspace or from the SQL Assistant starts at once instead of waiting for a new TaskManager pod.
 - **Device Trust Mesh UI device filter on `eks-demo`** ([#584](https://github.com/osowski/confluent-platform-gitops/issues/584)): the DTM images run `device-trust-mesh-v1.7.0`, so Agent traffic can be filtered to one device by clicking its row in Devices · live or typing its id above the maximized feed.
 - **Flink Platform Grafana dashboard** ([#581](https://github.com/osowski/confluent-platform-gitops/issues/581)): a platform owner's view of CP Flink on every cluster, with the peak CPU cores allocated to Flink in the selected time range, cores in use over time, and fleet inventory and health.

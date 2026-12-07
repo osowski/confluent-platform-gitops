@@ -1,4 +1,6 @@
-# eks-demo Ollama serves only the device-trust-mesh agents, which call qwen3:4b.
+# eks-demo Ollama serves the device-trust-mesh agents (qwen3:4b) and, in the
+# interim described in ADR-0027, the CMF SQL Assistant (qwen2.5-coder:7b).
+# The two don't fit on the GPU together; see ADR-0027.
 # The PostSync ollama-model-pull Job pulls every model listed here.
 apiVersion: v1
 kind: ConfigMap
@@ -8,3 +10,4 @@ metadata:
 data:
   models: |
     qwen3:4b
+    qwen2.5-coder:7b

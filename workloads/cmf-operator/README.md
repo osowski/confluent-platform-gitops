@@ -4,7 +4,7 @@ Each cluster's `cmf-operator` Application (sync wave 118) installs the CMF Helm 
 
 ## SQL Assistant API key
 
-CMF's SQL Assistant is on for every cluster. It uses Gemini, through model entry `gemini-flash` in [`base/values.yaml`](base/values.yaml). CMF reads the API key once, at startup, from:
+CMF's SQL Assistant is on for every cluster. It uses Gemini, through model entry `gemini-flash` in [`base/values.yaml`](base/values.yaml), except on eks-demo, which uses the in-cluster Ollama for now (see [eks-demo: SQL Assistant on Ollama (interim)](#eks-demo-sql-assistant-on-ollama-interim)). CMF reads the API key once, at startup, from:
 
 | Secret | Key | Namespace | Placeholder value |
 |---|---|---|---|
@@ -69,3 +69,52 @@ kubectl --context "$CTX" logs deployment/confluent-manager-for-apache-flink -n o
 
 - **CMF crash-loops with `Secret 'cmf-sql-assistant-llm' ... not found`:** within a few minutes of a rollout, the Job hasn't created the placeholder yet, and CMF starts once it has. If it keeps crash-looping, the Secret was deleted: sync `cmf-operator-secrets` to re-create the placeholder.
 - **The SQL Assistant answers with an invalid API key error:** the placeholder is in place, or the key is wrong. Turn the assistant on with steps 1-5.
+
+## eks-demo: SQL Assistant on Ollama (interim)
+
+**This is temporary.** eks-demo runs the SQL Assistant on the in-cluster Ollama, with no Google API key, until [#589](https://github.com/osowski/confluent-platform-gitops/issues/589) finishes its research into a keyless Vertex AI path. Why this model and these settings: [ADR-0027](../../adrs/0027-eks-demo-sql-assistant-on-in-cluster-ollama.md).
+
+| Setting | Value | Where |
+|---|---|---|
+| Model entry | `ollama-sql`: provider `ollama`, model `qwen2.5-coder:7b` | [`overlays/eks-demo/values.yaml`](overlays/eks-demo/values.yaml) |
+| Input limit / timeout / temperature | `maxInputTokens: 12000` / `3m` / `0` | same |
+| Context | `OLLAMA_CONTEXT_LENGTH=16384` | [`workloads/ollama/overlays/eks-demo/deployment-gpu-patch.yaml`](../ollama/overlays/eks-demo/deployment-gpu-patch.yaml) |
+| Model pull | `qwen2.5-coder:7b` next to the agents' `qwen3:4b` | [`workloads/ollama/overlays/eks-demo/model-config-patch.yaml`](../ollama/overlays/eks-demo/model-config-patch.yaml) |
+
+The API key Secret and its placeholder stay on eks-demo but aren't read: CMF uses only the entry `cmf.sql.assistant.model` names.
+
+**The GPU can't hold this model next to the Device Trust Mesh agents' model.** `qwen2.5-coder:7b` takes 12 GB at a 16k context and `qwen3:4b` takes 5.4 GB, on a 16 GB T4. Ollama unloads one to load the other, which takes about 27 seconds each time and can push agent calls past their 30-second timeout. Stop the agents before using the SQL Assistant.
+
+These commands are zsh, with the SOCKS5 tunnel up and `HTTPS_PROXY` and `CTX` set as in the first lines of the [SQL Assistant API key](#sql-assistant-api-key) commands.
+
+```zsh
+# 1. Stop the agents: delete the RayService (device-trust-mesh is manual-sync, so it stays deleted)
+kubectl --context "$CTX" -n device-trust-mesh delete rayservice device-trust-mesh --dry-run=server
+kubectl --context "$CTX" -n device-trust-mesh delete rayservice device-trust-mesh
+
+# 2. Unload the agents' model and load the SQL Assistant's, so the first question doesn't wait for it
+kubectl --context "$CTX" -n ollama exec deploy/ollama -- ollama stop qwen3:4b
+kubectl --context "$CTX" -n ollama exec deploy/ollama -- ollama run qwen2.5-coder:7b 'Reply with OK only.'
+
+# 3. Check: qwen2.5-coder:7b alone, 100% GPU, context 16384
+kubectl --context "$CTX" -n ollama exec deploy/ollama -- ollama ps
+
+# 4. Check CMF loaded the entry: model 'qwen2.5-coder:7b', registry entry 'ollama-sql'
+kubectl --context "$CTX" logs deployment/confluent-manager-for-apache-flink -n operator -c cmf | grep -F 'SQL Assistant'
+```
+
+To bring the agents back, sync only the RayService. Syncing the whole `device-trust-mesh` app also re-creates Flink statements that are left deleted on purpose.
+
+```zsh
+kubectl --context "$CTX" -n argocd patch application device-trust-mesh --type merge \
+  -p '{"operation":{"sync":{"resources":[{"group":"ray.io","kind":"RayService","name":"device-trust-mesh","namespace":"device-trust-mesh"}]}}}'
+kubectl --context "$CTX" -n ollama exec deploy/ollama -- ollama stop qwen2.5-coder:7b
+```
+
+To go back to Gemini on eks-demo, remove the `ai` and `sql` blocks from the eks-demo overlay, then set the API key as in [SQL Assistant API key](#sql-assistant-api-key).
+
+### Troubleshooting (Ollama)
+
+- **The first answer takes about 30 seconds longer than the rest:** the model wasn't loaded. Run step 2.
+- **`ollama ps` shows a context of 4096:** the Ollama pod predates `OLLAMA_CONTEXT_LENGTH`. Sync the manual-sync `ollama` app.
+- **Answers time out or `ollama ps` keeps switching models:** the agents are running. Run step 1.
