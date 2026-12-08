@@ -77,3 +77,8 @@ output "dtm_eso_role_arn" {
   description = "IRSA role ARN for External Secrets Operator in the device-trust-mesh namespace"
   value       = aws_iam_role.dtm_eso.arn
 }
+
+output "nat_public_ips" {
+  description = "Public IPs the cluster's outbound traffic leaves from — the values to put in external IP allowlists"
+  value       = module.eks_cluster.nat_public_ips
+}

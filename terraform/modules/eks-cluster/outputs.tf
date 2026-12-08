@@ -72,3 +72,8 @@ output "cluster_autoscaler_role_arn" {
   description = "IRSA role ARN for the Cluster Autoscaler"
   value       = aws_iam_role.cluster_autoscaler.arn
 }
+
+output "nat_public_ips" {
+  description = "Public IPs the cluster's outbound traffic leaves from"
+  value       = module.vpc.nat_public_ips
+}

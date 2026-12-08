@@ -5,6 +5,7 @@ Terraform root for the `eks-demo` EKS cluster. Calls `../../modules/eks-cluster`
 ## Prerequisites
 
 - [dns-bootstrap](../../dns-bootstrap/) applied (provides `platform_zone_id` output)
+- [eks-demo-egress](../../eks-demo-egress/) applied (provides the NAT gateway's Elastic IP, found by its `<cluster_name>-nat-egress` Name tag)
 - S3 state bucket provisioned (see [Remote State Bootstrap](../../REMOTE_STATE.md))
 - Terraform >= 1.11 (the Device Trust Mesh client secrets use ephemeral resources and write-only arguments)
 - AWS credentials with EKS, EC2, VPC, IAM, Route53, and Secrets Manager permissions (plan and apply call `secretsmanager:GetRandomPassword`)
@@ -132,6 +133,8 @@ kubectl get nodes
 ```
 
 ## Tearing Down the Cluster
+
+`terraform destroy` here leaves the NAT gateway's Elastic IP in place: it belongs to [eks-demo-egress](../../eks-demo-egress/), so the next apply comes back on the same outbound IP.
 
 Kubernetes controllers (Traefik's `LoadBalancer` Service, Confluent's traffic/NLB controller) provision AWS load balancers and security groups outside of Terraform state. Delete them in-cluster **before** running `terraform destroy` so AWS releases the associated resources on its own:
 

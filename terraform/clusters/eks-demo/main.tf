@@ -35,6 +35,13 @@ provider "aws" {
   }
 }
 
+# NAT gateway Elastic IP from the eks-demo-egress root, which outlives this cluster
+data "aws_eip" "nat" {
+  tags = {
+    Name = "${var.cluster_name}-nat-egress"
+  }
+}
+
 module "eks_cluster" {
   source = "../../modules/eks-cluster"
 
@@ -45,6 +52,7 @@ module "eks_cluster" {
   platform_domain        = var.platform_domain
   vpc_cidr               = var.vpc_cidr
   nat_gateway_az         = var.nat_gateway_az
+  nat_eip_allocation_id  = data.aws_eip.nat.id
   node_instance_type     = var.node_instance_type
   node_desired_size      = var.node_desired_size
   node_min_size          = var.node_min_size
