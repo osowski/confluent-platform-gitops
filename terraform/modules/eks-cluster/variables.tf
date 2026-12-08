@@ -81,3 +81,9 @@ variable "proxy_version" {
   type        = string
   default     = "0.9.6"
 }
+
+variable "nat_eip_allocation_id" {
+  description = "Allocation ID of an existing Elastic IP for the single NAT gateway, managed outside this module so the egress IP survives cluster rebuilds. When null, the VPC module creates and owns the Elastic IP, and it changes on every rebuild."
+  type        = string
+  default     = null
+}

@@ -32,14 +32,25 @@ Set the `root_zone_name_servers` values at your domain registrar for `dspdemos.c
 
 ### Step 2: EKS Cluster
 
+Allocate the NAT gateway's Elastic IP first. This is a one-time step: the IP outlives the cluster, so rebuilds keep the same outbound IP.
+
 ```bash
-cd terraform/eks-demo
+cd terraform/eks-demo-egress
+cp terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars — set cflt_keep_until
+terraform init && terraform apply
+```
+
+See [`terraform/eks-demo-egress/README.md`](../../terraform/eks-demo-egress/README.md), including adopting it on a cluster that already exists.
+
+```bash
+cd terraform/clusters/eks-demo
 cp terraform.tfvars.example terraform.tfvars
 # Edit terraform.tfvars — set platform_zone_id from dns-bootstrap output
 terraform init && terraform apply
 ```
 
-See [`terraform/eks-demo/README.md`](../../terraform/eks-demo/README.md) for full variable reference and outputs.
+See [`terraform/clusters/eks-demo/README.md`](../../terraform/clusters/eks-demo/README.md) for full variable reference and outputs.
 
 ### Step 3: Configure kubectl (run locally)
 
@@ -465,6 +476,8 @@ Destroy Terraform resources in reverse order:
 terraform -chdir=terraform/clusters/eks-demo destroy
 terraform -chdir=terraform/dns-bootstrap destroy
 ```
+
+`terraform/eks-demo-egress` is left in place on purpose, so a rebuilt cluster keeps its outbound IP. To retire it, see [Destroying](../../terraform/eks-demo-egress/README.md#destroying).
 
 > [!WARNING]
 > `terraform destroy` on `eks-demo` deletes the EKS cluster, all node groups, the VPC, bastion, and IRSA roles. Back up or snapshot any persistent data (EBS volumes from PVCs) before destroying.

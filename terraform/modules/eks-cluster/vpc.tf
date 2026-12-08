@@ -1,3 +1,8 @@
+data "aws_eip" "nat" {
+  count = var.nat_eip_allocation_id == null ? 0 : 1
+  id    = var.nat_eip_allocation_id
+}
+
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 5.0"
@@ -13,6 +18,9 @@ module "vpc" {
 
   enable_nat_gateway   = true
   single_nat_gateway   = true
+  reuse_nat_ips        = var.nat_eip_allocation_id != null
+  external_nat_ip_ids  = var.nat_eip_allocation_id == null ? [] : [var.nat_eip_allocation_id]
+  external_nat_ips     = var.nat_eip_allocation_id == null ? [] : [data.aws_eip.nat[0].public_ip]
   enable_dns_hostnames = true
   enable_dns_support   = true
 

@@ -450,6 +450,7 @@ Client secrets flow Terraform → AWS Secrets Manager → External Secrets Opera
 **Key differences from flink-demo-rbac:**
 - Cluster infrastructure is provisioned via Terraform (`terraform/clusters/eks-demo/` + `terraform/modules/eks-cluster/`), not assumed to pre-exist — see [ADR-0005](../adrs/0005-terraform-argocd-cluster-provisioning-split.md) and [ADR-0006](../adrs/0006-terraform-remote-state-module-structure.md)
 - Private API endpoint requires SSM tunnel for all `kubectl` access; no public endpoint is exposed under any circumstances
+- Outbound traffic leaves through one NAT gateway on an Elastic IP owned by `terraform/eks-demo-egress/`, not the cluster root, so the egress IP survives rebuilds and external IP allowlists can pin it — see [ADR-0028](../adrs/0028-eks-demo-nat-egress-ip-outside-cluster-root.md)
 - Traefik sits behind an internal NLB provisioned by the AWS Load Balancer Controller, not a NodePort; Longhorn replaced by EBS CSI driver
 - Route53 (one ExternalDNS wildcard record) and Let's Encrypt (DNS-01) provide real DNS names and trusted TLS instead of `/etc/hosts` resolution and self-signed certificates
 - `workers-v2` managed node group (t3.2xlarge, min=4, max=10, scaled by cluster-autoscaler) spread across 3 availability zones; optional single-node `g4dn.xlarge` GPU group for Ollama
