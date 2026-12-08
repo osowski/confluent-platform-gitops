@@ -24,6 +24,11 @@ defaultConfiguration:
     # without this a new namespace is only watched after a manual restart.
     kubernetes.operator.dynamic.namespaces.enabled: true
 
+    # Reschedule each reconcile every 10s instead of the 1 min default, so a
+    # CMF statement's status (RUNNING, COMPLETED) shows within seconds of the
+    # job's own change rather than up to a minute later.
+    kubernetes.operator.reconcile.interval: 10 s
+
     # Prometheus metrics reporter - exposes metrics at /metrics endpoint
     kubernetes.operator.metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
     kubernetes.operator.metrics.reporter.prom.port: 9999
