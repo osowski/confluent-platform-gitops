@@ -8,6 +8,7 @@ resources:
   - cmf-encryption-key.yaml
   - postgres-secret.yaml
   - postgres.yaml
+  - bifrost-config.yaml
 
 components:
   - ../../components/sql-assistant-key

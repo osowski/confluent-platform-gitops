@@ -1,0 +1,52 @@
+# Configuration of the bifrost sidecar in the CMF pod (extraContainers in
+# values.yaml). File-only: with no config store, Bifrost keeps all state in
+# memory and reads this file at startup, so a change here needs a CMF restart.
+#
+# - enforce_auth_on_inference: false lets CMF call without a virtual key; the
+#   sidecar listens on loopback only.
+# - The pricing and model-parameters datasheets are empty local files: without
+#   them Bifrost downloads both from getbifrost.ai at every start and exits if
+#   it can't. Cost tracking stays at zero, which nothing here uses.
+# - live_models_sync_interval: 0 stops the hourly Bedrock model listing, and
+#   mcp_library_sync_interval: 0 the MCP library sync.
+# - The Bedrock key carries no static credentials, so Bifrost uses the AWS SDK
+#   default chain, which reads the sidecar's web-identity token.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cmf-bifrost-config
+  namespace: operator
+data:
+  config.json: |
+    {
+      "$schema": "https://www.getbifrost.ai/schema",
+      "config_store": { "enabled": false },
+      "logs_store": { "enabled": false },
+      "client": { "enforce_auth_on_inference": false },
+      "framework": {
+        "pricing": {
+          "pricing_url": "file:///etc/bifrost/datasheet.json",
+          "model_parameters_url": "file:///etc/bifrost/model-parameters.json",
+          "live_models_sync_interval": 0,
+          "mcp_library_sync_interval": 0
+        }
+      },
+      "providers": {
+        "bedrock": {
+          "keys": [
+            {
+              "name": "bedrock-irsa",
+              "value": "",
+              "models": ["claude-haiku-5-5"],
+              "weight": 1.0,
+              "aliases": { "claude-haiku-5-5": "us.anthropic.claude-haiku-5-5" },
+              "bedrock_key_config": { "region": "env.AWS_REGION" }
+            }
+          ]
+        }
+      }
+    }
+  datasheet.json: |
+    {}
+  model-parameters.json: |
+    {}
