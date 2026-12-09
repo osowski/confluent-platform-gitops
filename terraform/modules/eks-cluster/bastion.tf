@@ -1,4 +1,7 @@
+# Looked up only when bastion_ami_id is null.
 data "aws_ami" "amazon_linux_2023" {
+  count = var.bastion_ami_id == null ? 1 : 0
+
   most_recent = true
   owners      = ["amazon"]
 
@@ -77,7 +80,7 @@ resource "aws_security_group" "bastion" {
 }
 
 resource "aws_instance" "bastion" {
-  ami                         = data.aws_ami.amazon_linux_2023.id
+  ami                         = coalesce(var.bastion_ami_id, one(data.aws_ami.amazon_linux_2023[*].id))
   instance_type               = "t3.small"
   subnet_id                   = module.vpc.private_subnets[0]
   iam_instance_profile        = aws_iam_instance_profile.bastion.name

@@ -87,3 +87,32 @@ variable "nat_eip_allocation_id" {
   type        = string
   default     = null
 }
+
+variable "bastion_ami_id" {
+  description = "AMI for the bastion. When null, the latest Amazon Linux 2023 AMI is looked up on every plan, so a newly published AMI replaces the bastion and drops the SOCKS5 tunnel."
+  type        = string
+  default     = null
+}
+
+variable "node_ami_release_version" {
+  description = "EKS AMI release version (for example 1.35.9-20261031) for every managed node group. When null, each group uses the latest release for kubernetes_version, so a newly published release rolls its nodes."
+  type        = string
+  default     = null
+}
+
+variable "gpu_node_ami_release_version" {
+  description = "AMI release version for the GPU node group only. The NVIDIA AMI is published separately from the standard AMI. When null, the GPU group follows node_ami_release_version."
+  type        = string
+  default     = null
+}
+
+variable "addon_versions" {
+  description = "Version per EKS add-on (vpc-cni, kube-proxy, coredns), for example { coredns = \"v1.13.1-eksbuild.1\" }. An add-on not named here uses the latest version for kubernetes_version."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for name in keys(var.addon_versions) : contains(["vpc-cni", "kube-proxy", "coredns"], name)])
+    error_message = "addon_versions keys must be vpc-cni, kube-proxy or coredns."
+  }
+}
