@@ -62,4 +62,9 @@ module "eks_cluster" {
   common_tags            = var.common_tags
   infra_binaries_bucket  = var.infra_binaries_bucket
   proxy_version          = var.proxy_version
+
+  bastion_ami_id               = var.bastion_ami_id
+  node_ami_release_version     = var.node_ami_release_version
+  gpu_node_ami_release_version = var.gpu_node_ami_release_version
+  addon_versions               = var.addon_versions
 }

@@ -11,6 +11,9 @@ locals {
 
       ami_type = "AL2023_x86_64_NVIDIA"
 
+      ami_release_version            = local.gpu_node_ami_release_version
+      use_latest_ami_release_version = local.gpu_node_ami_release_version == null
+
       labels = {
         accelerator = "nvidia"
       }
@@ -34,6 +37,53 @@ locals {
           }
         }
       }
+    }
+  }
+
+  # null keeps the latest release; coalesce fails when both are null.
+  gpu_node_ami_release_version = try(coalesce(var.gpu_node_ami_release_version, var.node_ami_release_version), null)
+
+  # The cluster autoscaler scales workers-v2 between node_min_size and node_max_size.
+  # EKS tags each managed node group's ASG for autoscaler auto-discovery.
+  eks_managed_node_groups = merge(
+    {
+      workers-v2 = {
+        instance_types = [var.node_instance_type]
+        min_size       = var.node_min_size
+        max_size       = var.node_max_size
+        desired_size   = var.node_desired_size
+
+        ami_type = "AL2023_x86_64_STANDARD"
+
+        ami_release_version            = var.node_ami_release_version
+        use_latest_ami_release_version = var.node_ami_release_version == null
+
+        # 20 GiB default fills rapidly under Confluent Platform image pulls + ephemeral storage.
+        block_device_mappings = {
+          xvda = {
+            device_name = "/dev/xvda"
+            ebs = {
+              volume_size           = 100
+              volume_type           = "gp3"
+              delete_on_termination = true
+              encrypted             = true
+            }
+          }
+        }
+      }
+    },
+    { for name, group in local.gpu_node_group : name => group if var.gpu_node_group_enabled }
+  )
+
+  # Core add-ons: vpc-cni and kube-proxy must be installed before nodes join
+  # (before_compute = true) or nodes will have no CNI and pods will never schedule.
+  # An add-on named in addon_versions is pinned; the others take the latest
+  # version for kubernetes_version.
+  eks_addons = {
+    for name, before_compute in { vpc-cni = true, kube-proxy = false, coredns = false } : name => {
+      before_compute                      = before_compute
+      addon_version                       = lookup(var.addon_versions, name, null)
+      most_recent                         = !contains(keys(var.addon_versions), name)
     }
   }
 }
@@ -68,13 +118,7 @@ module "eks" {
     support_type = "STANDARD"
   }
 
-  # Core add-ons — vpc-cni and kube-proxy must be installed before nodes join
-  # (before_compute = true) or nodes will have no CNI and pods will never schedule.
-  addons = {
-    vpc-cni    = { before_compute = true }
-    kube-proxy = {}
-    coredns    = {}
-  }
+  addons = local.eks_addons
 
   # IRSA — required for pod IAM (external-dns, cert-manager, aws-load-balancer-controller)
   enable_irsa = true
@@ -82,34 +126,7 @@ module "eks" {
   # Grant the Terraform caller cluster-admin via access entry so post-apply kubectl works
   enable_cluster_creator_admin_permissions = true
 
-  # The cluster autoscaler scales workers-v2 between node_min_size and node_max_size.
-  # EKS tags each managed node group's ASG for autoscaler auto-discovery.
-  eks_managed_node_groups = merge(
-    {
-      workers-v2 = {
-        instance_types = [var.node_instance_type]
-        min_size       = var.node_min_size
-        max_size       = var.node_max_size
-        desired_size   = var.node_desired_size
-
-        ami_type = "AL2023_x86_64_STANDARD"
-
-        # 20 GiB default fills rapidly under Confluent Platform image pulls + ephemeral storage.
-        block_device_mappings = {
-          xvda = {
-            device_name = "/dev/xvda"
-            ebs = {
-              volume_size           = 100
-              volume_type           = "gp3"
-              delete_on_termination = true
-              encrypted             = true
-            }
-          }
-        }
-      }
-    },
-    { for name, group in local.gpu_node_group : name => group if var.gpu_node_group_enabled }
-  )
+  eks_managed_node_groups = local.eks_managed_node_groups
 
   tags = var.common_tags
 }

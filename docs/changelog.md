@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **eks-demo node autoscaling and GPU scheduling** ([#494](https://github.com/osowski/confluent-platform-gitops/issues/494)): cluster-autoscaler grows `workers-v2` between 4 and 10 nodes on demand, and the NVIDIA device plugin makes the GPU node's `nvidia.com/gpu` schedulable.
 
 ### Changed
+- **`eks-demo` Terraform plans show only the changes you make** ([#595](https://github.com/osowski/confluent-platform-gitops/issues/595)): the bastion AMI, node AMI release and EKS add-on versions are pinned, so a routine apply no longer replaces the bastion or rolls the nodes.
+  Bump them deliberately ([README](../terraform/clusters/eks-demo/README.md#updating-pinned-versions)).
 - **CMF statement status updates within seconds on all clusters** ([#591](https://github.com/osowski/confluent-platform-gitops/issues/591)): the Flink operator reconciles every 10s instead of every minute, so a statement shows RUNNING or COMPLETED soon after its job does.
 - **CMF 2.5.0 and Flink SQL on Flink 2.3 on all clusters** ([#550](https://github.com/osowski/confluent-platform-gitops/issues/550)): every compute pool runs `cp-flink-sql:2.3-cmf2.5-cp1` on Flink Kubernetes Operator 1.16.1-cp1, so Flink 2.3 SQL features (process table functions, batch statements) work.
   Pools start without their 1.19 state: rebuild the cluster rather than upgrading in place. CMF compiles only Flink 2.3. Only flink-demo has a compile worker, so `cmf://` UDFs load only there ([ADR-0023](../adrs/0023-cmf-2-5-flink-2-3-sql-compilation.md)).
