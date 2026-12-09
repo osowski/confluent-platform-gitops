@@ -93,19 +93,10 @@ kubectl --context "$CTX" -n operator get pod "$POD" -o jsonpath='{range .status.
 
 # 2. CMF loaded the Bedrock entry
 kubectl --context "$CTX" -n operator logs "$POD" -c cmf | grep -F 'SQL Assistant using model'
-
-# 3. One question straight to the sidecar; prints the SQL
-kubectl --context "$CTX" -n operator exec "$POD" -c bifrost -- wget -q -O - --header 'Content-Type: application/json' \
-  --post-data '{"model":"bedrock/claude-haiku-5-5","max_tokens":300,"messages":[{"role":"user","content":"Write a Flink SQL SELECT that counts the rows in table orders. Reply with the SQL only."}]}' \
-  http://127.0.0.1:18080/v1/chat/completions | jq -r '.choices[0].message.content'
-
-# 4. Requests in the last 10 minutes: one line each, no prompt or answer text
-kubectl --context "$CTX" -n operator logs "$POD" -c bifrost --since=10m \
-  | jq -R -c 'fromjson? | select(.message == "request completed") | {time, status: .["http.status_code"], ms: .["http.request_duration_ms"]}'
 ```
 
 - **Step 2** logs `SQL Assistant using model 'bedrock/claude-haiku-5-5' (provider OPENAI_COMPATIBLE, registry entry 'haiku-bedrock').`
-- **Step 3** returns an answer in about a second, and the SQL Assistant tab in about 1.5-3.5 s.
+- **Then ask a question** in an environment's SQL Assistant tab in the CMF UI, such as `dtm-env`. An answer takes about 1.5-3.5 s.
 - **Never set the sidecar's `LOG_LEVEL` to `debug`:** it can log Bedrock request and response bodies, which include table names and query results.
 
 ### Updating the Bifrost image
@@ -115,7 +106,7 @@ The image is pinned by the digest of its multi-arch index, and Bifrost publishes
 1. Read the release's changelog and the repository's [security advisories](https://github.com/maximhq/bifrost/security/advisories).
 2. Get the index digest: `docker buildx imagetools inspect maximhq/bifrost:<tag>` (the first `Digest:` line).
 3. Scan that digest for CVEs.
-4. Live-test it from a branch ([bootstrap procedure](../../docs/bootstrap-procedure.md#live-testing-an-unmerged-branch-on-a-cluster)) with steps 1-4 above, and check that the startup log still says `loading configuration from: /app/data/config.json`.
+4. Live-test it from a branch ([bootstrap procedure](../../docs/bootstrap-procedure.md#live-testing-an-unmerged-branch-on-a-cluster)) with the steps above and a SQL Assistant question, and check that the startup log still says `loading configuration from: /app/data/config.json`.
 
 ### Troubleshooting
 
