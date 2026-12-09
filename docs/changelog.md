@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **LDAP-backed MDS RBAC decisions on `main`** ([#408](https://github.com/osowski/confluent-platform-gitops/issues/408)): ADR-0016, ADR-0017 and ADR-0018 record what the `flink-demo-rbac` LDAP variant found; no cluster runs it.
+  The implementation is kept at tag [`archive/feature-409-openldap-workload`](https://github.com/osowski/confluent-platform-gitops/tree/archive/feature-409-openldap-workload).
 - **CMF SQL Assistant on Claude Haiku 5.5 for `eks-demo`** ([#589](https://github.com/osowski/confluent-platform-gitops/issues/589)): the SQL Assistant answers on `eks-demo` with no API key to set, through Amazon Bedrock and an IAM role that only a sidecar in the CMF pod can use.
   Checks and troubleshooting: [runbook](../workloads/cmf-operator/README.md#sql-assistant-on-amazon-bedrock-eks-demo).
 - **Stable outbound IP for `eks-demo`** ([#593](https://github.com/osowski/confluent-platform-gitops/issues/593)): the NAT gateway's Elastic IP lives in `terraform/eks-demo-egress/`, so rebuilding the cluster keeps the same outbound IP and external IP allowlists keep working.
