@@ -104,3 +104,35 @@ variable "proxy_version" {
   type        = string
   default     = "0.9.6"
 }
+
+# Version pins. Each one keeps a plan from picking up whatever AWS published since
+# the last apply. Bump them deliberately, in a planned window (README: "Updating
+# pinned versions"). A kubernetes_version bump needs matching node and add-on pins.
+
+variable "bastion_ami_id" {
+  description = "Bastion AMI (Amazon Linux 2023). A change replaces the bastion, which drops the SOCKS5 tunnel and changes bastion_instance_id. null looks up the latest AMI on every plan."
+  type        = string
+  default     = "ami-07c1b6f58fb89ce9f"
+}
+
+variable "node_ami_release_version" {
+  description = "EKS AMI release version for every managed node group. A change rolls the nodes. null uses the latest release for kubernetes_version."
+  type        = string
+  default     = "1.35.9-20261031"
+}
+
+variable "gpu_node_ami_release_version" {
+  description = "AMI release version for the GPU node group (NVIDIA AMI) only. null follows node_ami_release_version."
+  type        = string
+  default     = null
+}
+
+variable "addon_versions" {
+  description = "Version per EKS add-on (vpc-cni, kube-proxy, coredns). An add-on left out uses the latest version for kubernetes_version."
+  type        = map(string)
+  default = {
+    vpc-cni    = "v1.23.2-eksbuild.8"
+    kube-proxy = "v1.35.3-eksbuild.64"
+    coredns    = "v1.14.7-eksbuild.28"
+  }
+}

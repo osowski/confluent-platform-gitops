@@ -96,6 +96,46 @@ The GPU group uses the cluster's private-subnet AZs, so confirm the instance typ
 aws ec2 describe-instance-type-offerings --location-type availability-zone --filters Name=instance-type,Values=g4dn.xlarge --region us-east-1
 ```
 
+## Pinned Versions
+
+The bastion AMI, the node AMI release and the three EKS add-ons are pinned in `variables.tf`, so a plan for an unrelated change doesn't pick up whatever AWS has published since the last apply. Each pin falls back to the latest version when set to `null`.
+
+| Variable | What a change does |
+|---|---|
+| `bastion_ami_id` | Replaces the bastion: the SOCKS5 tunnel drops and `bastion_instance_id` changes |
+| `node_ami_release_version` | Rolls every node in `workers-v2` and `gpu` |
+| `gpu_node_ami_release_version` | Rolls only the GPU node; `null` follows `node_ami_release_version` |
+| `addon_versions` | Updates the named add-on (`vpc-cni`, `kube-proxy`, `coredns`) in place |
+
+A `kubernetes_version` bump needs matching `node_ami_release_version` and `addon_versions` bumps in the same change.
+
+### Updating pinned versions
+
+1. Find the latest versions for the cluster's Kubernetes version:
+
+   ```zsh
+   R=us-east-1; K=1.35
+   # Bastion: the newest AMI matching the module's lookup
+   aws ec2 describe-images --region $R --owners amazon \
+     --filters 'Name=name,Values=al2023-ami-2023.*-x86_64' 'Name=virtualization-type,Values=hvm' 'Name=architecture,Values=x86_64' \
+     --query 'sort_by(Images,&CreationDate)[-1].[ImageId,Name]' --output text
+   # Node AMI releases: standard (workers-v2) and NVIDIA (gpu)
+   for t in standard nvidia; do
+     aws ssm get-parameter --region $R --query Parameter.Value --output text \
+       --name /aws/service/eks/optimized-ami/$K/amazon-linux-2023/x86_64/$t/recommended/release_version
+   done
+   # Add-ons: the newest version for K
+   for a in vpc-cni kube-proxy coredns; do
+     printf '%s\t' $a
+     aws eks describe-addon-versions --region $R --addon-name $a --kubernetes-version $K \
+       --query 'addons[0].addonVersions[0].addonVersion' --output text
+   done
+   ```
+
+2. Update the defaults in `variables.tf`. If the two node AMI releases differ, set `gpu_node_ami_release_version` to the NVIDIA one.
+3. Run `terraform plan` with `HTTPS_PROXY` unset (the EKS module fetches the OIDC issuer's certificate, which fails through the SOCKS5 proxy), and check that it changes only the resources you bumped: `aws_instance.bastion`, the node groups or the `aws_eks_addon` resources. A tag change on a node group's launch template shows the template version as `(known after apply)`; that alone doesn't create a new version or roll the nodes.
+4. Apply in a planned window: a node roll restarts every pod on the cluster, and a bastion replacement needs a new tunnel.
+
 ## Device Trust Mesh Secrets
 
 The five client secrets are generated at apply time and never stored in Terraform state, so read them from Secrets Manager (for example `aws secretsmanager get-secret-value --secret-id /device-trust-mesh/eks-demo/sa-dtm-ui`). To rotate them, increment `secret_string_wo_version` in `device-trust-mesh.tf` and apply. See [ADR-0019](../../../adrs/0019-generated-client-secrets-ephemeral-write-only.md).
