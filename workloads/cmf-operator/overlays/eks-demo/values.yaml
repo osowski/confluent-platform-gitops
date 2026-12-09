@@ -122,12 +122,124 @@ cmf:
       basicAuthEnabled: false
       ssoEnabled: true
 
-# Mount MDS token secret for public key validation of MDS-signed SSO tokens
+  # SQL Assistant on Claude Haiku 5.5 through Amazon Bedrock. CMF has no
+  # Bedrock provider, so it calls the bifrost sidecar below as an
+  # OpenAI-compatible endpoint on loopback; with no apiKey CMF sends no
+  # Authorization header. No temperature: Haiku 5.5 rejects non-default
+  # sampling parameters. maxInputTokens keeps every prompt under the 100K
+  # tokens above which Haiku 5.5 input is billed at the higher rate.
+  # The base gemini-flash entry stays defined but unused here.
+  ai:
+    models:
+      haiku-bedrock:
+        provider: openai-compatible
+        endpoint: http://127.0.0.1:18080/v1
+        model: bedrock/claude-haiku-5-5
+        maxInputTokens: 100000
+  sql:
+    assistant:
+      model: haiku-bedrock
+
+# Helm replaces lists instead of merging them, so this list must keep every
+# volume the eks-demo pod needs. mountedVolumes.volumeMounts is inherited by
+# the cmf container and the shared compiler; mount the bifrost volumes only in
+# the sidecar's own volumeMounts below, never here.
 mountedVolumes:
   volumes:
+    # MDS public key for validating MDS-signed SSO tokens
     - name: mds-token
       secret:
         secretName: mds-token
+    # Web-identity token for the bifrost sidecar's IRSA role (cmf-bedrock-eks-demo)
+    - name: bifrost-aws-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              audience: sts.amazonaws.com
+              expirationSeconds: 3600
+              path: token
+    - name: bifrost-config
+      configMap:
+        name: cmf-bifrost-config
+    - name: bifrost-data
+      emptyDir:
+        sizeLimit: 64Mi
+    # Hides the pod's Kubernetes API token from the sidecar, which never calls the API
+    - name: bifrost-no-k8s-token
+      emptyDir: {}
   volumeMounts:
     - name: mds-token
       mountPath: /mount/mds
+
+# Bifrost OSS gateway: translates CMF's OpenAI-compatible calls to the Bedrock
+# Converse API, signing them with the IRSA role above. CMF's ServiceAccount
+# is not annotated with the role, so only this container gets AWS credentials.
+# It listens on loopback only (eks-demo enforces no NetworkPolicy). Liveness
+# only: an exec probe reaches loopback where httpGet would not, and a sidecar
+# that is not Ready would take the CMF pod out of its Service.
+extraContainers:
+  - name: bifrost
+    image: maximhq/bifrost:v2.4.0@sha256:a1c90607dcfd13c1fb2f9476ceb3bb24407a50ade7fdf3e61a59fb42b09e5c57
+    imagePullPolicy: IfNotPresent
+    env:
+      - name: APP_HOST
+        value: 127.0.0.1
+      - name: APP_PORT
+        value: "18080"
+      - name: AWS_REGION
+        value: us-east-1
+      - name: AWS_ROLE_ARN
+        value: arn:aws:iam::829250931565:role/cmf-bedrock-eks-demo
+      - name: AWS_WEB_IDENTITY_TOKEN_FILE
+        value: /var/run/secrets/tokens/bedrock/token
+      - name: AWS_STS_REGIONAL_ENDPOINTS
+        value: regional
+      # Fail instead of falling back to the node's instance role
+      - name: AWS_EC2_METADATA_DISABLED
+        value: "true"
+      # info logs one line per request without bodies; debug can log Bedrock payloads
+      - name: LOG_LEVEL
+        value: info
+      - name: LOG_STYLE
+        value: json
+      - name: GOMEMLIMIT
+        value: 230MiB
+    volumeMounts:
+      - name: bifrost-aws-token
+        mountPath: /var/run/secrets/tokens/bedrock
+        readOnly: true
+      - name: bifrost-data
+        mountPath: /app/data
+      - name: bifrost-config
+        mountPath: /app/data/config.json
+        subPath: config.json
+        readOnly: true
+      # Local pricing and model-parameters datasheets that config.json points at
+      - name: bifrost-config
+        mountPath: /etc/bifrost
+        readOnly: true
+      - name: bifrost-no-k8s-token
+        mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+        readOnly: true
+    livenessProbe:
+      exec:
+        command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:18080/health"]
+      initialDelaySeconds: 10
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+    securityContext:
+      runAsNonRoot: true
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault

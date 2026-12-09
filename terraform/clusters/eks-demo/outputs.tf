@@ -78,6 +78,11 @@ output "dtm_eso_role_arn" {
   value       = aws_iam_role.dtm_eso.arn
 }
 
+output "cmf_bedrock_role_arn" {
+  description = "IRSA role ARN for the CMF SQL Assistant Bedrock sidecar (operator/confluent-manager-for-apache-flink)"
+  value       = aws_iam_role.cmf_bedrock.arn
+}
+
 output "nat_public_ips" {
   description = "Public IPs the cluster's outbound traffic leaves from — the values to put in external IP allowlists"
   value       = module.eks_cluster.nat_public_ips

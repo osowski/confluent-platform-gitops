@@ -57,7 +57,7 @@ After migration, the `terraform/eks-demo/` directory can be removed from the rep
 | Managed Node Group | `workers-v2`: t3.2xlarge, 4–10 nodes (autoscaled), AL2023, 100 GiB gp3 root volume |
 | GPU Node Group (optional) | `gpu`: one g4dn.xlarge, AL2023 NVIDIA AMI, 100 GiB gp3 root volume — created when `gpu_node_group_enabled = true` |
 | Bastion Host | t3.small, no public IP, SSM + 3proxy SOCKS5, no inbound SG rules |
-| IRSA Roles | EBS CSI driver, cert-manager, ExternalDNS, AWS Load Balancer Controller, Cluster Autoscaler, `dtm-eso` (External Secrets Operator, `device-trust-mesh/dtm-eso`) |
+| IRSA Roles | EBS CSI driver, cert-manager, ExternalDNS, AWS Load Balancer Controller, Cluster Autoscaler, `dtm-eso` (External Secrets Operator, `device-trust-mesh/dtm-eso`), `cmf-bedrock-<cluster_name>` (CMF SQL Assistant's Bedrock sidecar, `operator/confluent-manager-for-apache-flink`; invokes only Claude Haiku 5.5 through the `us.` inference profile) |
 | Secrets Manager | 5 Device Trust Mesh client secrets under `/device-trust-mesh/<cluster_name>/` (`sa-dtm-ray`, `sa-dtm-context`, `sa-dtm-simulator`, `sa-dtm-ui`, `sa-dtm-flink`), `recovery_window_in_days = 0` |
 
 ## Node Groups
@@ -113,6 +113,7 @@ The five client secrets are generated at apply time and never stored in Terrafor
 | `aws_lb_controller_role_arn` | IRSA role ARN for AWS Load Balancer Controller |
 | `cluster_autoscaler_role_arn` | IRSA role ARN for the Cluster Autoscaler |
 | `dtm_eso_role_arn` | IRSA role ARN for External Secrets Operator in the `device-trust-mesh` namespace |
+| `cmf_bedrock_role_arn` | IRSA role ARN for the CMF SQL Assistant's Bedrock sidecar |
 
 ## Accessing the Cluster
 
