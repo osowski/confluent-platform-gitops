@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **CMF SQL Assistant on Claude Haiku 5.5 for `eks-demo`** ([#589](https://github.com/osowski/confluent-platform-gitops/issues/589)): the SQL Assistant answers on `eks-demo` with no API key to set, through Amazon Bedrock and an IAM role that only a sidecar in the CMF pod can use.
+  Checks and troubleshooting: [runbook](../workloads/cmf-operator/README.md#sql-assistant-on-amazon-bedrock-eks-demo).
 - **Stable outbound IP for `eks-demo`** ([#593](https://github.com/osowski/confluent-platform-gitops/issues/593)): the NAT gateway's Elastic IP lives in `terraform/eks-demo-egress/`, so rebuilding the cluster keeps the same outbound IP and external IP allowlists keep working.
   Apply that root once before the cluster ([README](../terraform/eks-demo-egress/README.md)).
 - **Spare Flink slots for ad-hoc Device Trust Mesh queries on `eks-demo`** ([#583](https://github.com/osowski/confluent-platform-gitops/issues/583)): `dtm-shared-pool` keeps one idle TaskManager, so a query in a CMF workspace or from the SQL Assistant starts at once instead of waiting for a new TaskManager pod.

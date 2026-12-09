@@ -105,7 +105,10 @@ terraform -chdir=terraform/clusters/eks-demo output cert_manager_role_arn
 terraform -chdir=terraform/clusters/eks-demo output external_dns_role_arn
 terraform -chdir=terraform/clusters/eks-demo output aws_lb_controller_role_arn
 terraform -chdir=terraform/clusters/eks-demo output cluster_autoscaler_role_arn
+terraform -chdir=terraform/clusters/eks-demo output cmf_bedrock_role_arn
 ```
+
+`cmf_bedrock_role_arn` goes in the `AWS_ROLE_ARN` env of the `bifrost` sidecar in `workloads/cmf-operator/overlays/eks-demo/values.yaml`. It's the same across rebuilds in one AWS account.
 
 Update the placeholder in `infrastructure/aws-ebs-csi-driver/overlays/eks-demo/values.yaml`:
 
@@ -160,9 +163,9 @@ In the ArgoCD UI:
 1. Click on `colors-and-shapes` → **Sync** → **Synchronize**
 2. Wait for `Healthy` status (~3-5 minutes)
 
-### Turn on the CMF SQL Assistant (optional)
+### CMF SQL Assistant
 
-Bringup needs no Gemini API key: CMF starts with a placeholder key, and the SQL Assistant tab answers with an invalid-key error until a real one is set. To turn the assistant on, follow [SQL Assistant API key](../../workloads/cmf-operator/README.md#sql-assistant-api-key); on this cluster, set `CTX` and `HTTPS_PROXY` as its first lines describe.
+The SQL Assistant uses Claude Haiku 5.5 on Amazon Bedrock through a sidecar in the CMF pod. It needs no API key: it works once Terraform has created the `cmf-bedrock-eks-demo` role and `cmf-operator` has synced. Anthropic model access must be enabled for the AWS account in Bedrock. Checks and troubleshooting are in [SQL Assistant on Amazon Bedrock](../../workloads/cmf-operator/README.md#sql-assistant-on-amazon-bedrock-eks-demo).
 
 ## Environment Access
 
