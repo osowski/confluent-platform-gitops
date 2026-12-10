@@ -165,7 +165,7 @@ In the ArgoCD UI:
 
 ### CMF SQL Assistant
 
-The SQL Assistant uses Claude Haiku 5.5 on Amazon Bedrock through a sidecar in the CMF pod. It needs no API key: it works once Terraform has created the `cmf-bedrock-eks-demo` role and `cmf-operator` has synced. Anthropic model access must be enabled for the AWS account in Bedrock. Checks and troubleshooting are in [SQL Assistant on Amazon Bedrock](../../workloads/cmf-operator/README.md#sql-assistant-on-amazon-bedrock-eks-demo).
+The SQL Assistant uses Claude Sonnet 5.5 on Amazon Bedrock through a sidecar in the CMF pod. It needs no API key: it works once Terraform has created the `cmf-bedrock-eks-demo` role and `cmf-operator` has synced. Anthropic model access must be enabled for the AWS account in Bedrock. Checks and troubleshooting are in [SQL Assistant on Amazon Bedrock](../../workloads/cmf-operator/README.md#sql-assistant-on-amazon-bedrock-eks-demo).
 
 ## Environment Access
 

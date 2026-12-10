@@ -37,9 +37,12 @@ data:
             {
               "name": "bedrock-irsa",
               "value": "",
-              "models": ["claude-haiku-5-5"],
+              "models": ["claude-haiku-5-5", "claude-sonnet-5-5"],
               "weight": 1.0,
-              "aliases": { "claude-haiku-5-5": "us.anthropic.claude-haiku-5-5" },
+              "aliases": {
+                "claude-haiku-5-5": "us.anthropic.claude-haiku-5-5",
+                "claude-sonnet-5-5": "us.anthropic.claude-sonnet-5-5"
+              },
               "bedrock_key_config": { "region": "env.AWS_REGION" }
             }
           ]

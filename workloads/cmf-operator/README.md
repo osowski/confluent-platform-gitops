@@ -4,7 +4,7 @@ Each cluster's `cmf-operator` Application (sync wave 118) installs the CMF Helm 
 
 ## SQL Assistant API key
 
-CMF's SQL Assistant is on for every cluster. It uses Gemini, through model entry `gemini-flash` in [`base/values.yaml`](base/values.yaml), except on eks-demo, which uses [Claude Haiku on Amazon Bedrock](#sql-assistant-on-amazon-bedrock-eks-demo) and needs no key. CMF reads the API key once, at startup, from:
+CMF's SQL Assistant is on for every cluster. It uses Gemini, through model entry `gemini-flash` in [`base/values.yaml`](base/values.yaml), except on eks-demo, which uses [Claude Sonnet on Amazon Bedrock](#sql-assistant-on-amazon-bedrock-eks-demo) and needs no key. CMF reads the API key once, at startup, from:
 
 | Secret | Key | Namespace | Placeholder value |
 |---|---|---|---|
@@ -72,13 +72,15 @@ kubectl --context "$CTX" logs deployment/confluent-manager-for-apache-flink -n o
 
 ## SQL Assistant on Amazon Bedrock (eks-demo)
 
-On eks-demo the SQL Assistant uses Claude Haiku 5.5 on Amazon Bedrock, through the US cross-region inference profile `us.anthropic.claude-haiku-5-5`. It's on as soon as `cmf-operator` syncs, with no key to set ([ADR-0029](../../adrs/0029-eks-demo-sql-assistant-bedrock-bifrost-sidecar.md)). CMF has no Bedrock provider, so the eks-demo overlay adds a [Bifrost](https://github.com/maximhq/bifrost) sidecar to the CMF pod. CMF's model entry `haiku-bedrock` (`openai-compatible`) calls it on `http://127.0.0.1:18080/v1`, and Bifrost calls Bedrock with an IAM role's credentials.
+On eks-demo the SQL Assistant uses Claude Sonnet 5.5 on Amazon Bedrock, through the US cross-region inference profile `us.anthropic.claude-sonnet-5-5`. It's on as soon as `cmf-operator` syncs, with no key to set ([ADR-0029](../../adrs/0029-eks-demo-sql-assistant-bedrock-bifrost-sidecar.md)). CMF has no Bedrock provider, so the eks-demo overlay adds a [Bifrost](https://github.com/maximhq/bifrost) sidecar to the CMF pod. CMF's model entry `sonnet-bedrock` (`openai-compatible`) calls it on `http://127.0.0.1:18080/v1`, and Bifrost calls Bedrock with an IAM role's credentials.
 
 | Piece | Where |
 |---|---|
-| IAM role `cmf-bedrock-eks-demo`, which can only invoke Haiku 5.5 through the profile | [`terraform/clusters/eks-demo/cmf-sql-assistant.tf`](../../terraform/clusters/eks-demo/cmf-sql-assistant.tf), output `cmf_bedrock_role_arn` |
+| IAM role `cmf-bedrock-eks-demo`, which can only invoke Sonnet 5.5 and Haiku 5.5, each through its own profile | [`terraform/clusters/eks-demo/cmf-sql-assistant.tf`](../../terraform/clusters/eks-demo/cmf-sql-assistant.tf), output `cmf_bedrock_role_arn` |
 | Sidecar, its role ARN, the token volume and CMF's model entry | [`overlays/eks-demo/values.yaml`](overlays/eks-demo/values.yaml) |
 | Bifrost config and its empty pricing datasheets | ConfigMap `cmf-bifrost-config`, [`overlays/eks-demo/bifrost-config.yaml`](overlays/eks-demo/bifrost-config.yaml) |
+
+Bifrost also routes `claude-haiku-5-5` to `us.anthropic.claude-haiku-5-5`, and CMF keeps the matching `haiku-bedrock` entry. To use Haiku, set `sql.assistant.model` to `haiku-bedrock` in [`overlays/eks-demo/values.yaml`](overlays/eks-demo/values.yaml); no Terraform or Bifrost change is needed.
 
 Only the sidecar gets AWS credentials. CMF's ServiceAccount isn't annotated with the role. Instead, a ServiceAccount token for `sts.amazonaws.com` is mounted in the sidecar alone, and its `AWS_*` variables are set there alone. The sidecar listens on loopback only. The `cmf-sql-assistant-llm` placeholder Secret is still created, but CMF on eks-demo never reads it.
 
@@ -95,7 +97,7 @@ kubectl --context "$CTX" -n operator get pod "$POD" -o jsonpath='{range .status.
 kubectl --context "$CTX" -n operator logs "$POD" -c cmf | grep -F 'SQL Assistant using model'
 ```
 
-- **Step 2** logs `SQL Assistant using model 'bedrock/claude-haiku-5-5' (provider OPENAI_COMPATIBLE, registry entry 'haiku-bedrock').`
+- **Step 2** logs `SQL Assistant using model 'bedrock/claude-sonnet-5-5' (provider OPENAI_COMPATIBLE, registry entry 'sonnet-bedrock').`
 - **Then ask a question** in an environment's SQL Assistant tab in the CMF UI, such as `dtm-env`. An answer takes about 1.5-3.5 s.
 - **Never set the sidecar's `LOG_LEVEL` to `debug`:** it can log Bedrock request and response bodies, which include table names and query results.
 
