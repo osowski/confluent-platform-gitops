@@ -10,20 +10,24 @@
 # serviceAccount.create: false. A rename there or a nameOverride must be
 # matched here, or the sidecar's AssumeRoleWithWebIdentity is refused.
 #
-# The model is reached only through the US cross-region inference profile.
+# Each model is reached only through its US cross-region inference profile.
 # Bedrock authorizes the profile in this region and the foundation model in
-# whichever destination region serves the request; the condition limits the
-# foundation-model grant to calls routed through this profile.
+# whichever destination region serves the request; each foundation-model grant
+# is limited by condition to calls routed through that model's own profile.
 
 locals {
-  cmf_bedrock_model_id             = "anthropic.claude-haiku-5-5"
-  cmf_bedrock_inference_profile_id = "us.${local.cmf_bedrock_model_id}"
-  cmf_bedrock_inference_profile_arn = join(":", [
-    "arn:aws:bedrock",
-    var.aws_region,
-    data.aws_caller_identity.current.account_id,
-    "inference-profile/${local.cmf_bedrock_inference_profile_id}",
-  ])
+  cmf_bedrock_model_ids = {
+    Haiku  = "anthropic.claude-haiku-5-5"
+    Sonnet = "anthropic.claude-sonnet-5-5"
+  }
+  cmf_bedrock_inference_profile_arns = {
+    for name, model_id in local.cmf_bedrock_model_ids : name => join(":", [
+      "arn:aws:bedrock",
+      var.aws_region,
+      data.aws_caller_identity.current.account_id,
+      "inference-profile/us.${model_id}",
+    ])
+  }
 }
 
 resource "aws_iam_role" "cmf_bedrock" {
@@ -41,29 +45,33 @@ resource "aws_iam_role" "cmf_bedrock" {
 }
 
 resource "aws_iam_role_policy" "cmf_bedrock" {
-  name = "bedrock-invoke-claude-haiku"
+  name = "bedrock-invoke-claude"
   role = aws_iam_role.cmf_bedrock.id
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid      = "InferenceProfile"
-        Effect   = "Allow"
-        Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-        Resource = [local.cmf_bedrock_inference_profile_arn]
-      },
-      {
-        Sid      = "FoundationModelThroughProfile"
-        Effect   = "Allow"
-        Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-        Resource = ["arn:aws:bedrock:*::foundation-model/${local.cmf_bedrock_model_id}"]
-        Condition = {
-          StringEquals = {
-            "bedrock:InferenceProfileArn" = local.cmf_bedrock_inference_profile_arn
+    Statement = concat(
+      [
+        {
+          Sid      = "InferenceProfiles"
+          Effect   = "Allow"
+          Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+          Resource = values(local.cmf_bedrock_inference_profile_arns)
+        },
+      ],
+      [
+        for name, model_id in local.cmf_bedrock_model_ids : {
+          Sid      = "FoundationModelThroughProfile${name}"
+          Effect   = "Allow"
+          Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+          Resource = ["arn:aws:bedrock:*::foundation-model/${model_id}"]
+          Condition = {
+            StringEquals = {
+              "bedrock:InferenceProfileArn" = local.cmf_bedrock_inference_profile_arns[name]
+            }
           }
         }
-      }
-    ]
+      ],
+    )
   })
 }

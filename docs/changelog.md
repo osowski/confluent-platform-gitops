@@ -8,8 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Claude Sonnet 5.5 defined for the `eks-demo` SQL Assistant** ([#603](https://github.com/osowski/confluent-platform-gitops/issues/603)): Bifrost routes it through Bedrock and CMF has a `sonnet-bedrock` entry, but Haiku 5.5 stays selected.
-  Extend the `cmf-bedrock-eks-demo` IAM policy before selecting it ([runbook](../workloads/cmf-operator/README.md#sql-assistant-on-amazon-bedrock-eks-demo)).
+- **`eks-demo` SQL Assistant answers with Claude Sonnet 5.5 on Bedrock** ([#603](https://github.com/osowski/confluent-platform-gitops/issues/603)): Bifrost routes it, the `cmf-bedrock-eks-demo` IAM role may invoke it, and `sql.assistant.model` selects `sonnet-bedrock`; Haiku 5.5 stays defined as `haiku-bedrock`.
+  Run `terraform apply` in `terraform/clusters/eks-demo` before syncing `cmf-operator` ([runbook](../workloads/cmf-operator/README.md#sql-assistant-on-amazon-bedrock-eks-demo)).
 
 ## [0.11.0] - 2026-12-10
 

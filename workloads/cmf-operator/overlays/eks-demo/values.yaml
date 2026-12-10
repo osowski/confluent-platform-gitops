@@ -125,8 +125,8 @@ cmf:
   # SQL Assistant on Claude models through Amazon Bedrock. CMF has no
   # Bedrock provider, so it calls the bifrost sidecar below as an
   # OpenAI-compatible endpoint on loopback; with no apiKey CMF sends no
-  # Authorization header. sql.assistant.model selects the model in use;
-  # both entries route through the same sidecar.
+  # Authorization header. sql.assistant.model selects sonnet-bedrock;
+  # haiku-bedrock stays defined, and both route through the same sidecar.
   # No temperature: Haiku 5.5 rejects non-default sampling parameters.
   # maxInputTokens keeps every Haiku prompt under the 100K tokens above
   # which Haiku 5.5 input is billed at the higher rate.
@@ -144,7 +144,7 @@ cmf:
         model: bedrock/claude-sonnet-5-5
   sql:
     assistant:
-      model: haiku-bedrock
+      model: sonnet-bedrock
 
 # Helm replaces lists instead of merging them, so this list must keep every
 # volume the eks-demo pod needs. mountedVolumes.volumeMounts is inherited by
