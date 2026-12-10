@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-10
+
 ### Added
 - **Device Trust Mesh on `eks-demo`** ([#441](https://github.com/osowski/confluent-platform-gitops/issues/441), [#487](https://github.com/osowski/confluent-platform-gitops/issues/487)): AI agents decide device trust by exchanging A2A messages over Kafka, with Flink SQL keeping context fresh and Ollama on a GPU node doing the reasoning. The UI is at `https://dtm.eks-demo.platform.dspdemos.com`, with a **Device Trust Mesh** Grafana dashboard and the Ray dashboard at `https://ray.eks-demo.platform.dspdemos.com` (VPC only, no auth).
   Set `gpu_node_group_enabled = true` and run `terraform apply` first; it also creates the mesh's OAuth client secrets ([README](../workloads/device-trust-mesh/README.md)).
@@ -493,7 +495,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Workloads project: Namespace-scoped resources only
 - Secrets excluded from repository (external management)
 
-[Unreleased]: https://github.com/osowski/confluent-platform-gitops/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/osowski/confluent-platform-gitops/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/osowski/confluent-platform-gitops/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/osowski/confluent-platform-gitops/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/osowski/confluent-platform-gitops/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/osowski/confluent-platform-gitops/compare/v0.8.1...v0.8.2
