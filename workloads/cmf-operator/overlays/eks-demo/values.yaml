@@ -130,6 +130,7 @@ cmf:
   # No temperature: Haiku 5.5 rejects non-default sampling parameters.
   # maxInputTokens keeps every Haiku prompt under the 100K tokens above
   # which Haiku 5.5 input is billed at the higher rate.
+  # Sonnet 5.5's maxInputTokens is its 1M-token context window.
   # The base gemini-flash entry stays defined but unused here.
   ai:
     models:
@@ -142,6 +143,7 @@ cmf:
         provider: openai-compatible
         endpoint: http://127.0.0.1:18080/v1
         model: bedrock/claude-sonnet-5-5
+        maxInputTokens: 1000000
   sql:
     assistant:
       model: sonnet-bedrock
