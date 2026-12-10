@@ -80,6 +80,8 @@ On eks-demo the SQL Assistant uses Claude Haiku 5.5 on Amazon Bedrock, through t
 | Sidecar, its role ARN, the token volume and CMF's model entry | [`overlays/eks-demo/values.yaml`](overlays/eks-demo/values.yaml) |
 | Bifrost config and its empty pricing datasheets | ConfigMap `cmf-bifrost-config`, [`overlays/eks-demo/bifrost-config.yaml`](overlays/eks-demo/bifrost-config.yaml) |
 
+Bifrost also routes `claude-sonnet-5-5` to `us.anthropic.claude-sonnet-5-5`, and CMF has the matching `sonnet-bedrock` entry, but `sql.assistant.model` stays `haiku-bedrock`. The IAM role allows only Haiku, so extend it to the Sonnet profile and foundation model before selecting `sonnet-bedrock`.
+
 Only the sidecar gets AWS credentials. CMF's ServiceAccount isn't annotated with the role. Instead, a ServiceAccount token for `sts.amazonaws.com` is mounted in the sidecar alone, and its `AWS_*` variables are set there alone. The sidecar listens on loopback only. The `cmf-sql-assistant-llm` placeholder Secret is still created, but CMF on eks-demo never reads it.
 
 These commands are zsh. Start the SOCKS5 tunnel first ([eks-demo README](../../clusters/eks-demo/README.md#environment-access)).
