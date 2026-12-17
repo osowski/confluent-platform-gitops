@@ -1,0 +1,27 @@
+---
+# CFK's client identity for authenticating to CMF's CMFRestClass endpoint.
+# CN becomes the CMF principal via auth.ssl.principal.mapping.rules
+# (the bare-CN rule in cmf.authentication.config maps this to principal
+# "cfk-operator").
+#
+# Output stays in cert-manager's native PEM keys (tls.crt/tls.key/ca.crt):
+# CMFRestClass's tls.secretRef accepts PEM directly when jksPassword is omitted.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: cfk-cmf-client-tls
+  namespace: flink
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  secretName: cfk-cmf-client-tls
+  commonName: cfk-operator
+  duration: 8760h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+  issuerRef:
+    name: cfk-cmf-mtls-ca-issuer
+    kind: ClusterIssuer
+    group: cert-manager.io
