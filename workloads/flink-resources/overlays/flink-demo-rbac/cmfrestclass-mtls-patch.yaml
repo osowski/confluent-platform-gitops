@@ -1,0 +1,27 @@
+---
+# Overlay-local override for flink-demo-rbac only. flink-demo-rbac-mtls and
+# eks-demo keep components/oauth/cmfrestclass-oauth-patch.yaml.
+#
+# CFK authenticates to CMF with a client certificate (cfk-cmf-client-tls).
+# `type: mtls` and `sslClientAuthentication` are direct fields of
+# `authentication`; `tls.secretRef` alone (no jksPassword) accepts
+# cert-manager's PEM Secret.
+#
+# Kustomize merges CRDs with a plain deep JSON-merge (no OpenAPI merge schema),
+# so setting only `authentication.type: mtls` would leave the oauth
+# component's `authentication.oauth` block in place next to it. `oauth: null`
+# is the strategic-merge delete marker that removes it.
+apiVersion: platform.confluent.io/v1beta1
+kind: CMFRestClass
+metadata:
+  name: cmf-rest-class
+  namespace: flink
+spec:
+  cmfRest:
+    endpoint: https://cmf-service.operator.svc.cluster.local:80
+    authentication:
+      type: mtls
+      sslClientAuthentication: true
+      oauth: null
+    tls:
+      secretRef: cfk-cmf-client-tls

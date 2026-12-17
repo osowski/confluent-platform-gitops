@@ -1,0 +1,14 @@
+---
+# ServersTransport for Traefik's backend hop to cmf-service. CMF serves HTTPS
+# only (self-signed via cmf-server-tls, see the cmf.ssl block in
+# workloads/cmf-operator/overlays/flink-demo-rbac/values.yaml).
+# insecureSkipVerify is acceptable here: this leg never leaves the cluster
+# network, and the other internal ingress backend hops in this overlay are
+# plaintext, so HTTPS without verification is no weaker.
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: cmf-backend-transport
+  namespace: operator
+spec:
+  insecureSkipVerify: true

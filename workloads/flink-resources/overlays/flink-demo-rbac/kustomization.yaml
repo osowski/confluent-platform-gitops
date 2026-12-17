@@ -8,6 +8,10 @@ resources:
 components:
   - ../../components/oauth
 
+# Replaces the oauth component's CMFRestClass authentication with mTLS.
+patches:
+  - path: cmfrestclass-mtls-patch.yaml
+
 labels:
 - includeSelectors: false
   includeTemplates: true

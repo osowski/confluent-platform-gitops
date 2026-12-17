@@ -3,6 +3,10 @@
 # their own bearer token; CMF validates + authorizes). Browser SSO lives on the
 # separate cmf-ui.* host (see cmf-ui-ingressroute.yaml) so oauth2-proxy never
 # intercepts CLI/API traffic here.
+#
+# scheme: https + serversTransport: CMF's listener is HTTPS-only (cmf.ssl), so
+# Traefik's backend hop speaks TLS too, not just its edge (websecure/cmf-tls)
+# side. See cmf-backend-transport.yaml.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -17,6 +21,7 @@ spec:
       services:
         - name: cmf-service
           port: 80
-          scheme: http
+          scheme: https
+          serversTransport: cmf-backend-transport
   tls:
     secretName: cmf-tls
