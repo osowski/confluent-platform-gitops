@@ -13,6 +13,7 @@ This variant of `flink-demo-rbac` exists only on branch `feature-607/cmf-ldap-wi
 | CMF listener | HTTPS only, client certificate optional | HTTP |
 | CFK to CMF | mTLS (`CMFRestClass` `type: mtls`) | OAuth |
 | Kafka, Schema Registry, Control Center, Flink apps | unchanged, Keycloak OAuth | same |
+| AI functions and model server (`flink-resources`) | not deployed | deployed |
 
 Background: [ADR-0016](../adrs/0016-cmf-embedded-mds-ldap.md) (embedded MDS), [ADR-0018](../adrs/0018-cfk-cmf-mtls.md) (CFK over mTLS). Control Center does not support the embedded MDS and keeps using the broker MDS.
 
@@ -42,7 +43,7 @@ kubectl --context kind-flink-demo-rbac patch application flink-resources -n argo
   -p '{"operation":{"sync":{"syncStrategy":{"hook":{}}}}}'
 ```
 
-`confluent-resources` (Kafka) and `colors-and-shapes` are not needed for this test and are not synced.
+`confluent-resources` (Kafka) and `colors-and-shapes` are not needed for this test and are not synced. The AI-functions setup Job and model server are excluded on this variant (`exclude-ai-functions.yaml`): the Job calls CMF over plain HTTP with a Keycloak service-account token, which an HTTPS-only CMF with an embedded MDS rejects.
 
 Health check:
 
@@ -52,6 +53,8 @@ kubectl --context kind-flink-demo-rbac -n flink get cmfrestclass cmf-rest-class 
 ```
 
 Healthy is an empty `state` with matching generations. An `ERROR` state is the failure signal.
+
+The Keycloak sync Job also reconciles an already-provisioned realm (client scopes, device grant, and the `offline_access`/`uma_authorization` realm roles for every user), so the realm does not need to be recreated when a cluster is retargeted at this branch. Only the bring-up from an empty cluster was tested end to end.
 
 ## Accounts
 
@@ -84,13 +87,13 @@ kubectl --context kind-flink-demo-rbac -n operator get secret cmf-tls \
 | 4 | UI: click the SSO button, log in at Keycloak as `admin@osow.ski` | UI loads, `default` is listed. Log out |
 | 5 | Repeat 3, 4, 3 in the same browser, without clearing cookies | Every login works |
 | 6 | UI: LDAP `user-square`, then SSO `user-square@osow.ski` | Logs in, no environments listed |
-| 7 | LDAP login with a wrong password (UI and `curl`, below) | Rejected, `401`; SSO still works right after |
+| 7 | LDAP login with a wrong password, and with an unknown user (`curl`, below) | Rejected, `401`; SSO still works right after |
 | 8 | CLI LDAP login (below) | Logged in, `default` listed for `admin` |
 | 9 | CLI SSO login (below) | Link and code printed; after approving in the browser, `default` listed |
 | 10 | Restart CMF (below) | Both login modes work again; a token from before the restart is still accepted |
 | 11 | CFK check (below) | `CMFRestClass` healthy, `FlinkEnvironment` `Created` |
 
-Steps 1 to 6 are done in a browser. They were verified over HTTP only (the same redirects, cookies and Keycloak form posts a browser performs); the login page itself has not been looked at, so look at it once before showing it to anyone.
+Steps 1 to 6 are done in a browser. They were verified over HTTP only (the same redirects, cookies and Keycloak form posts a browser performs); the login page itself has not been looked at, so look at it once before showing it to anyone. In that HTTP check a second SSO login in the same cookie jar showed the Keycloak form again and signed in as the requested user. If your browser instead signs you in silently as the previous SSO user, use a private window or log out of Keycloak first. How the UI reacts when an action is denied (the API answers `401`) was not observed.
 
 ### LDAP token and what it contains (tests 3, 7)
 
@@ -101,9 +104,10 @@ echo "$TOKEN" | cut -d. -f2 \
   | python3 -c 'import sys,base64,json; s=sys.stdin.read().strip(); print(json.loads(base64.urlsafe_b64decode(s+"="*(-len(s)%4))))'
 curl -sk -H "Authorization: Bearer $TOKEN" $CMF/cmf/api/v1/environments
 curl -sk -u admin:wrong -o /dev/null -w '%{http_code}\n' $CMF/security/1.0/authenticate
+curl -sk -u nobody:nope -o /dev/null -w '%{http_code}\n' $CMF/security/1.0/authenticate
 ```
 
-Expected: claims `iss: Confluent`, `sub: admin`; environments include `default`; the wrong password prints `401`.
+Expected: claims `iss: Confluent`, `sub: admin`; environments include `default`; the wrong password and the unknown user each print `401`.
 
 ### CLI, LDAP (test 8)
 
@@ -151,12 +155,15 @@ kubectl --context kind-flink-demo-rbac get flinkenvironments -A \
 
 ## Things to know
 
-- **SSO principal.** Without configuration an SSO user's principal is the Keycloak user UUID, which no grant can match. Two settings must both be `preferred_username`: `confluent.oidc.idp.sub.claim.name` (browser and CLI SSO login) and `cmf.mds.sub-claim-name` (Keycloak tokens sent directly to the API). `cmf.mds.sub-claim-name` alone does not change SSO logins.
+- **SSO principal.** Without configuration an SSO user's principal is the Keycloak user UUID, which no grant can match. Two settings must both be `preferred_username`: `confluent.oidc.idp.sub.claim.name` (browser and CLI SSO login) and `cmf.mds.sub-claim-name` (documented for Keycloak tokens sent directly to the API; a direct token was not tested). `cmf.mds.sub-claim-name` alone does not change SSO logins.
 - **Authenticated is not authorized.** A user without a grant logs in and sees an empty environment list; creating an environment returns `401` with an empty body.
 - **CLI SSO needs the device grant** on the Keycloak `cmf` client (`oauth2.device.authorization.grant.enabled`). Without it the CLI fails with `500` and CMF logs `unauthorized_client`.
 - **SSO needs `offline_access`** wired on the `cmf` client and on every realm user, or Keycloak rejects the token exchange.
-- **CFK uses mTLS.** OAuth is not a supported way for CFK to reach CMF. CMF accepts both certificates and tokens because `cmf.ssl.client-auth: want` and `ssl.client.authentication: REQUESTED`.
-- **Not checked:** the Prometheus scrape of CMF over HTTPS (kube-prometheus-stack is deliberately not deployed on this cluster), role bindings for non-super-users, and Control Center SSO.
+- **CFK uses mTLS with the embedded MDS.** Confluent documents mTLS as the supported way for CFK to reach CMF and the embedded MDS does not accept CFK's OAuth client credentials ([ADR-0018](../adrs/0018-cfk-cmf-mtls.md)); `eks-demo` and `flink-demo-rbac-mtls` still use OAuth because they authorize through the broker MDS. CMF accepts both certificates and tokens because `cmf.ssl.client-auth: want` and `ssl.client.authentication: REQUESTED`.
+- **Two namespaces for one person.** LDAP `uid` and Keycloak `preferred_username` both become `User:<name>`. The same person is two principals (`admin` and `admin@osow.ski`), the two would collide if the names were ever equal, and `preferred_username` can change in Keycloak. Grant by principal accordingly.
+- **LDAP data is not persistent.** The directory lives in `emptyDir` volumes and is loaded by a PostSync Job, so after the `openldap` pod is replaced every LDAP login fails (SSO keeps working) until the Job reruns: `kubectl --context kind-flink-demo-rbac patch application openldap -n argocd --type merge -p '{"operation":{"sync":{"syncStrategy":{"hook":{}}}}}'`.
+- **AI functions and model server are not deployed here** (see Bring-up).
+- **Not checked:** role bindings for non-super-users, Control Center SSO, and a statement compiled through the compile worker (no CMF artifact was uploaded). Nothing in this repo scrapes CMF's metrics, so the HTTPS listener affects no scrape.
 
 ## Revert and teardown
 
@@ -167,3 +174,13 @@ To point the cluster back at `main`, from this branch (shown here as a dry run, 
 ```
 
 Run it without `--dry-run`, commit and push, then check out `main` and apply `clusters/flink-demo-rbac/bootstrap.yaml` twice. Pointing at `HEAD` resolves to `main`, which has no `openldap` or embedded-MDS config, so expect the cluster to change substantially. To discard the environment instead, `kind delete cluster --name flink-demo-rbac`.
+
+Undo what the tests created on your machine:
+
+```bash
+confluent logout
+confluent context list
+confluent context delete <each login-...-cmf.flink-demo-rbac... context listed>
+rm -f cmf-ca.crt
+unset CMF TOKEN
+```
