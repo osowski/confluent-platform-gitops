@@ -15,6 +15,9 @@ The `flink-demo-rbac` cluster demonstrates a complete Confluent Platform deploym
 
 **Domain**: `*.flink-demo-rbac.confluentdemo.local`
 
+> [!NOTE]
+> The branch `feature-607/cmf-ldap-with-oauth-eval` runs a variant of this cluster where CMF accepts Keycloak SSO and LDAP logins at the same time. See [CMF login with SSO and LDAP at the same time](../../docs/cmf-ldap-with-oauth-evaluation.md).
+
 ## Getting Started
 
 > [!TIP]
