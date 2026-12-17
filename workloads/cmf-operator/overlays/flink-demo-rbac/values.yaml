@@ -115,10 +115,19 @@ cmf:
     sasl-mechanism: PLAIN
     jwks-endpoint-url: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/certs
     expected-issuer: https://keycloak.flink-demo-rbac.confluentdemo.local/realms/confluent
+    # SSO logins arrive with the IdP's claims; sub-claim-name picks the claim
+    # used as the principal name. The default (sub) is Keycloak's user UUID,
+    # which makes the principal unreadable and unmatchable. preferred_username
+    # is the Keycloak login name (e.g. admin@osow.ski). groups-claim-name makes
+    # the token's group membership available for group-based role bindings.
+    sub-claim-name: preferred_username
+    groups-claim-name: groups
     # Principals with full access. Semicolon-separated "Type:Name" entries.
-    # cfk-operator is the CN of CFK's client certificate (cfk-cmf-client-tls),
-    # mapped to a principal by auth.ssl.principal.mapping.rules below.
-    super-users: "User:admin;User:cfk-operator"
+    # admin is the LDAP administrator; admin@osow.ski is the same person as a
+    # Keycloak SSO user. cfk-operator is the CN of CFK's client certificate
+    # (cfk-cmf-client-tls), mapped to a principal by
+    # auth.ssl.principal.mapping.rules below.
+    super-users: "User:admin;User:admin@osow.ski;User:cfk-operator"
     extra-configs:
       ldap.java.naming.provider.url: ldap://openldap.openldap.svc.cluster.local:389
       ldap.java.naming.security.principal: uid=mds,ou=services,dc=confluentdemo,dc=local
