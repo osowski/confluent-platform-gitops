@@ -220,6 +220,9 @@ data:
           "redirectUris": ["*"],
           "webOrigins": ["*"],
           "secret": "cmf-secret",
+          "attributes": {
+            "oauth2.device.authorization.grant.enabled": "true"
+          },
           "defaultClientScopes": [
             "web-origins",
             "acr",
