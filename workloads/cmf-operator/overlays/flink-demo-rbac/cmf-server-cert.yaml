@@ -7,8 +7,8 @@
 # `keystores.jks.create` writes `keystore.jks` and, because the issuer supplies
 # a CA cert, `truststore.jks` into this same Secret, both encrypted with the
 # one passwordSecretRef below. The cfk-cmf-jks-passwords Secret is generated
-# in-cluster by the cmf-embedded-mds-keygen Job (workloads/cmf-operator
-# overlay), never committed; issuance waits until it exists.
+# in-cluster by the cmf-keygen PreSync Job (cmf-keygen-job.yaml), never
+# committed.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:

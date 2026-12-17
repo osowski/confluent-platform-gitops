@@ -14,6 +14,37 @@ env:
   - name: LOGGING_LEVEL_IO_CONFLUENT_COMMON_SECURITY
     value: DEBUG
 
+# extraEnv is a list, and Helm's multi -f value-file merge REPLACES list
+# values wholesale rather than concatenating them, so this overlay repeats
+# base/values.yaml's AWS_* entries (RustFS artifact storage) alongside its own.
+#
+# CMF_SSL_KEYSTORE_PASSWORD / CMF_SSL_TRUSTSTORE_PASSWORD back the ${ENV_VAR}
+# placeholders in cmf.ssl below. CMF resolves ${ENV_VAR} placeholders anywhere
+# in its config at startup (docs-cp-flink/installation/helm.rst, "Inject
+# secrets with environment variables"); a secretKeyRef nested under cmf.ssl is
+# not resolved, because the chart passes the cmf.ssl block through verbatim.
+extraEnv:
+  - name: AWS_ACCESS_KEY_ID
+    valueFrom:
+      secretKeyRef:
+        name: rustfs-credentials
+        key: access-key
+  - name: AWS_SECRET_ACCESS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: rustfs-credentials
+        key: secret-key
+  - name: CMF_SSL_KEYSTORE_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: cfk-cmf-jks-passwords
+        key: keystore-password
+  - name: CMF_SSL_TRUSTSTORE_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: cfk-cmf-jks-passwords
+        key: truststore-password
+
 # Encryption of CMF Secrets - required by the FlinkSecret CRD, which syncs
 # Kubernetes Secrets into CMF's metadata database. CMF uses AES-GCM.
 #
@@ -31,9 +62,6 @@ encryption:
     kubernetesSecretName: cmf-encryption-key
     kubernetesSecretProperty: key
 
-# OAuth authentication configuration for CMF REST API
-# Validates bearer tokens from Keycloak for incoming client requests
-# IMPORTANT: CMF validates MDS-signed tokens using the MDS public key
 cmf:
   # One compile worker, so statements can use CMF artifacts (USING JAR 'cmf://...').
   # The cmf-compile-tls Application creates its TLS Secrets (cmf-compile-certs-*);
@@ -62,45 +90,96 @@ cmf:
       port: 5432
       options: ""
 
+  # Embedded MDS: CMF runs its own MDS inside its process for login and for
+  # authorizing Flink/CMF resources. It is independent of the Kafka broker's
+  # MDS, which keeps authorizing Kafka and Confluent Platform resources.
+  #
+  # LDAP_WITH_OAUTH accepts two kinds of login at once:
+  #   - username/password, validated against OpenLDAP (the uid=mds bind
+  #     identity does the user and group search); the embedded MDS signs its
+  #     own JWT (iss "Confluent") with the key pair in token-key-path.
+  #   - Keycloak SSO via the "cmf" client; IdP tokens are validated against
+  #     jwks-endpoint-url / expected-issuer.
+  # jwks-endpoint-url and expected-issuer must be set as these top-level
+  # fields. Without them CMF crash-loops with "Issuer must not be null or
+  # empty"; oauthbearer.* keys under extra-configs do not reach the embedded
+  # MDS's JWT authenticator.
+  mds:
+    enabled: true
+    port: 8090
+    authentication-method: BEARER
+    token-key-path: /mnt/secrets/mds/tokenKeypair.pem
+    public-key-path: /mnt/secrets/mds/tokenPublicKey.pem
+    user-store: LDAP_WITH_OAUTH
+    callback-handler-class: io.confluent.security.auth.provider.ldap.LdapAuthenticateCallbackHandler
+    sasl-mechanism: PLAIN
+    jwks-endpoint-url: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/certs
+    expected-issuer: https://keycloak.flink-demo-rbac.confluentdemo.local/realms/confluent
+    # Principals with full access. Semicolon-separated "Type:Name" entries.
+    # cfk-operator is the CN of CFK's client certificate (cfk-cmf-client-tls),
+    # mapped to a principal by auth.ssl.principal.mapping.rules below.
+    super-users: "User:admin;User:cfk-operator"
+    extra-configs:
+      ldap.java.naming.provider.url: ldap://openldap.openldap.svc.cluster.local:389
+      ldap.java.naming.security.principal: uid=mds,ou=services,dc=confluentdemo,dc=local
+      ldap.java.naming.security.credentials: mds-bind-password
+      ldap.java.naming.security.authentication: simple
+      ldap.user.search.base: ou=users,dc=confluentdemo,dc=local
+      ldap.user.name.attribute: uid
+      ldap.user.object.class: inetOrgPerson
+      ldap.search.mode: GROUPS
+      ldap.group.search.base: ou=groups,dc=confluentdemo,dc=local
+      ldap.group.object.class: groupOfNames
+      ldap.group.name.attribute: cn
+      ldap.group.member.attribute: member
+      ldap.group.member.attribute.pattern: uid=(.*),ou=users,dc=confluentdemo,dc=local
+      # OIDC/SSO leg: the existing "cmf" Keycloak client (workloads/keycloak/).
+      # The browser is sent to the external issuer URL; CMF itself reaches
+      # Keycloak over cluster DNS for the token and JWKS endpoints.
+      confluent.metadata.server.sso.mode: oidc
+      confluent.oidc.idp.client.id: cmf
+      confluent.oidc.idp.client.secret: cmf-secret
+      confluent.oidc.idp.issuer: https://keycloak.flink-demo-rbac.confluentdemo.local/realms/confluent
+      confluent.oidc.idp.jwks.endpoint.uri: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/certs
+      confluent.oidc.idp.authorize.base.endpoint.uri: https://keycloak.flink-demo-rbac.confluentdemo.local/realms/confluent/protocol/openid-connect/auth
+      confluent.oidc.idp.token.base.endpoint.uri: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/token
+      confluent.oidc.idp.device.authorization.endpoint.uri: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/auth/device
+
+  # HTTPS for CMF's own listener (Spring Boot server.ssl.*), from the
+  # cert-manager cmf-server-tls Secret. Independent of cmf.mds.*, whose
+  # listener is loopback-only. The property names are asymmetric
+  # (keystore/keystore-password vs trust-store/trust-store-password) exactly
+  # as CMF defines them.
+  #
+  # client-auth: want asks for a client certificate without requiring one:
+  # CMF UI, CLI and SSO sessions present none; only CFK's CMFRestClass does.
+  ssl:
+    keystore: /mnt/secrets/tls/keystore.jks
+    keystore-password: ${CMF_SSL_KEYSTORE_PASSWORD}
+    trust-store: /mnt/secrets/tls/truststore.jks
+    trust-store-password: ${CMF_SSL_TRUSTSTORE_PASSWORD}
+    client-auth: want
+
+  # Incoming-request authentication for CMF's REST API: mTLS identifies CFK
+  # by its client certificate; browser/CLI logins arrive with embedded-MDS
+  # bearer tokens instead.
+  #
+  # ssl.client.authentication is the application-level counterpart of
+  # cmf.ssl.client-auth above and defaults to NONE, which skips client
+  # certificate principal extraction regardless of the TLS socket setting.
+  # REQUESTED (not REQUIRED) keeps token-only logins working.
+  #
+  # auth.ssl.principal.mapping.rules: the second rule maps a bare CN with no
+  # further RDNs (CFK's cert subject is only CN=cfk-operator) to its name;
+  # without it the raw DN would be the principal and miss the super-users
+  # entry.
   authentication:
-    type: oauth
+    type: mtls
     config:
-      # JWKS endpoint for token validation (internal cluster DNS)
-      oauthbearer.jwks.endpoint.url: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/certs
-
-      # Token issuer name for MDS-signed tokens
-      token.issuer: Confluent
-
-      # Expected issuer must match the external URL that clients use
-      # This is what appears in the token's "iss" claim
-      # Must match KC_HOSTNAME setting in Keycloak deployment
-      oauthbearer.expected.issuer: https://keycloak.flink-demo-rbac.confluentdemo.local/realms/confluent
-
-      # Principal claim - use client_id as the user identifier
-      # This works for both service accounts (client_id from service account) and
-      # user accounts (client_id is set by the controlcenter client via protocol mapper)
-      oauthbearer.sub.claim.name: client_id
-
-      # Groups claim - extract group membership from tokens
-      oauthbearer.groups.claim.name: groups
-
-      # MDS public key path for validating MDS-signed SSO tokens from Control Center
-      # Control Center uses SSO tokens signed by MDS, not direct OAuth tokens
-      public.key.path: /mount/mds/mdsPublicKey.pem
-
-      # MDS metadata server URLs for token validation
-      confluent.metadata.bootstrap.server.urls: http://kafka.kafka.svc.cluster.local:8090
-
-      # OAuth credentials provider for CMF to authenticate to MDS
-      confluent.metadata.http.auth.credentials.provider: OAUTHBEARER
-
-      # Token endpoint for CMF to obtain its own tokens (internal cluster DNS)
-      # Used when CMF needs to authenticate as a service principal
-      confluent.metadata.oauthbearer.token.endpoint.url: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/token
-
-      # CMF client credentials for authenticating to MDS
-      confluent.metadata.oauthbearer.login.client.id: cmf
-      confluent.metadata.oauthbearer.login.client.secret: cmf-secret
+      auth.ssl.principal.mapping.rules: "RULE:^CN=(.*?),.*$/$1/,RULE:^CN=([^,]+)$/$1/,DEFAULT"
+      ssl.client.authentication: REQUESTED
+      public.key.path: /mnt/secrets/mds/tokenPublicKey.pem
+      confluent.metadata.bootstrap.server.urls: http://localhost:8090
 
   # Kafka-specific OAuth configuration
   kafka:
@@ -108,38 +187,30 @@ cmf:
     # Must include full token endpoint URL paths, not just realm base URLs
     oauthbearerAllowedUrls: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/token,http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/certs,http://keycloak.flink-demo-rbac.confluentdemo.local:30080/realms/confluent/protocol/openid-connect/token,http://keycloak.flink-demo-rbac.confluentdemo.local:30080/realms/confluent/protocol/openid-connect/certs
 
-# Authorization configuration - connect to MDS for RBAC
+  # Authorize Flink/CMF resources through the embedded MDS. Mutually
+  # exclusive with mdsRestConfig, which must not appear in this file.
   authorization:
-    mdsRestConfig:
-      # MDS endpoint on Kafka broker (internal cluster DNS)
-      endpoint: http://kafka.kafka.svc.cluster.local:8090
-      # OAuth authentication for CMF to talk to MDS
-      authentication:
-        type: oauth
-        config:
-          # OAuth bearer credentials provider
-          confluent.metadata.http.auth.credentials.provider: OAUTHBEARER
-          # Token endpoint to obtain tokens
-          confluent.metadata.oauthbearer.token.endpoint.url: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/token
-          # Client ID for CMF service principal
-          confluent.metadata.oauthbearer.login.client.id: cmf
-          # Client secret - hard-coded for demo (production should use external-secrets or vault)
-          # NOTE: CMF Helm chart v2.2.0 does not support extraEnv field for custom environment variables
-          confluent.metadata.oauthbearer.login.client.secret: cmf-secret
+    authority: cmf
 
-  # UI login modes. cmf.authentication is already OAuth-configured against
-  # Keycloak via the broker MDS above, using the same OIDC flow.
+  # Both login modes on one page: the username/password form (validated by
+  # the embedded MDS against LDAP) and the SSO button (OIDC via Keycloak).
   ui:
     auth:
-      basicAuthEnabled: false
+      basicAuthEnabled: true
       ssoEnabled: true
 
-# Mount MDS token secret for public key validation of MDS-signed SSO tokens
+# CMF's embedded-MDS signing key pair (cmf-embedded-mds-keypair) and its HTTPS
+# keystore/truststore (cmf-server-tls).
 mountedVolumes:
   volumes:
-    - name: mds-token
+    - name: cmf-embedded-mds-keypair
       secret:
-        secretName: mds-token
+        secretName: cmf-embedded-mds-keypair
+    - name: cmf-server-tls
+      secret:
+        secretName: cmf-server-tls
   volumeMounts:
-    - name: mds-token
-      mountPath: /mount/mds
+    - name: cmf-embedded-mds-keypair
+      mountPath: /mnt/secrets/mds
+    - name: cmf-server-tls
+      mountPath: /mnt/secrets/tls

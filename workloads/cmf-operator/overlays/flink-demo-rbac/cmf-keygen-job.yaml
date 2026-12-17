@@ -1,0 +1,126 @@
+# Generates the two Secrets CMF needs before it can start, in the operator
+# namespace, so nothing secret is committed:
+#   cmf-embedded-mds-keypair  RSA key pair the embedded MDS signs its JWTs with
+#                             (distinct from the Kafka broker's mds-token).
+#   cfk-cmf-jks-passwords     password for the JKS keystore/truststore that
+#                             cert-manager writes into cmf-server-tls. The one
+#                             password is used for both files, so both keys
+#                             carry the same value.
+# Existing valid Secrets are never rewritten: replacing the key pair would
+# invalidate every issued token, and replacing the password would break the
+# keystore already issued.
+#
+# Everything is a PreSync hook so the Secrets exist before cmf-server-tls is
+# applied; that Certificate cannot become Ready without cfk-cmf-jks-passwords.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cmf-keygen
+  namespace: operator
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cmf-keygen
+  namespace: operator
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "update", "patch"]
+    resourceNames: ["cmf-embedded-mds-keypair", "cfk-cmf-jks-passwords"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cmf-keygen
+  namespace: operator
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cmf-keygen
+subjects:
+  - kind: ServiceAccount
+    name: cmf-keygen
+    namespace: operator
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cmf-keygen
+  namespace: operator
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: cmf-keygen
+    spec:
+      serviceAccountName: cmf-keygen
+      restartPolicy: OnFailure
+      containers:
+        - name: keygen
+          image: bitnami/kubectl@sha256:26496fc7c0b8549e3bb352b7c26238a20c1f264532ba42b6d9f67c884ffa0066  # kubectl v1.35.4
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+
+              echo "=== cmf-embedded-mds-keypair ==="
+              PUBLIC_KEY=$(kubectl get secret cmf-embedded-mds-keypair -n operator \
+                -o jsonpath='{.data.tokenPublicKey\.pem}' 2>/dev/null | base64 -d || true)
+              if echo "$PUBLIC_KEY" | grep -q "BEGIN PUBLIC KEY"; then
+                echo "Valid key pair already exists, nothing to do."
+              else
+                command -v openssl >/dev/null || { echo "openssl is required in this image"; exit 1; }
+                openssl genrsa -out /tmp/tokenKeypair.pem 2048
+                openssl rsa -in /tmp/tokenKeypair.pem -outform PEM -pubout -out /tmp/tokenPublicKey.pem
+                kubectl create secret generic cmf-embedded-mds-keypair \
+                  --from-file=tokenKeypair.pem=/tmp/tokenKeypair.pem \
+                  --from-file=tokenPublicKey.pem=/tmp/tokenPublicKey.pem \
+                  --namespace operator --dry-run=client -o yaml | kubectl apply -f -
+                rm -f /tmp/tokenKeypair.pem /tmp/tokenPublicKey.pem
+                echo "Generated cmf-embedded-mds-keypair."
+              fi
+
+              echo "=== cfk-cmf-jks-passwords ==="
+              EXISTING=$(kubectl get secret cfk-cmf-jks-passwords -n operator \
+                -o jsonpath='{.data.keystore-password}' 2>/dev/null | base64 -d || true)
+              if [ -n "$EXISTING" ]; then
+                echo "Password already exists, nothing to do."
+              else
+                PASSWORD=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)
+                kubectl create secret generic cfk-cmf-jks-passwords \
+                  --from-literal=keystore-password="$PASSWORD" \
+                  --from-literal=truststore-password="$PASSWORD" \
+                  --namespace operator --dry-run=client -o yaml | kubectl apply -f -
+                echo "Generated cfk-cmf-jks-passwords."
+              fi
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi

@@ -1,7 +1,10 @@
 ---
 # Root CA for CFK<->CMF mTLS only. Separate from any CA used by
 # flink-demo-rbac-mtls (a different cluster) - this one exists purely so
-# CMF's server cert and CFK's client cert chain to a CA they both trust.
+# CMF's server cert (workloads/cmf-operator overlay) and CFK's client cert
+# (workloads/flink-resources overlay) chain to a CA they both trust. Only the
+# CA lives here: the leaf certificates sit with their consumers, in namespaces
+# that exist by then.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:

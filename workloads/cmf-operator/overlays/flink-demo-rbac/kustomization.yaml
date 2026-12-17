@@ -8,6 +8,8 @@ resources:
   - cmf-encryption-key.yaml
   - postgres-secret.yaml
   - postgres.yaml
+  - cmf-server-cert.yaml
+  - cmf-keygen-job.yaml
 
 components:
   - ../../components/sql-assistant-key
