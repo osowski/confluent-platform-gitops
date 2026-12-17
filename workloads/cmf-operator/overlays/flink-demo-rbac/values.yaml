@@ -115,11 +115,12 @@ cmf:
     sasl-mechanism: PLAIN
     jwks-endpoint-url: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/certs
     expected-issuer: https://keycloak.flink-demo-rbac.confluentdemo.local/realms/confluent
-    # SSO logins arrive with the IdP's claims; sub-claim-name picks the claim
-    # used as the principal name. The default (sub) is Keycloak's user UUID,
-    # which makes the principal unreadable and unmatchable. preferred_username
-    # is the Keycloak login name (e.g. admin@osow.ski). groups-claim-name makes
-    # the token's group membership available for group-based role bindings.
+    # Principal name for IdP-issued bearer tokens that clients send directly.
+    # The default (sub) is Keycloak's user UUID, which is unreadable and
+    # unmatchable in role bindings; preferred_username is the Keycloak login
+    # name (e.g. admin@osow.ski). The browser/CLI SSO login path has its own
+    # setting, confluent.oidc.idp.sub.claim.name in extra-configs below; keep
+    # the two equal so one person is one principal on both paths.
     sub-claim-name: preferred_username
     groups-claim-name: groups
     # Principals with full access. Semicolon-separated "Type:Name" entries.
@@ -148,6 +149,8 @@ cmf:
       confluent.metadata.server.sso.mode: oidc
       confluent.oidc.idp.client.id: cmf
       confluent.oidc.idp.client.secret: cmf-secret
+      confluent.oidc.idp.sub.claim.name: preferred_username
+      confluent.oidc.idp.groups.claim.name: groups
       confluent.oidc.idp.issuer: https://keycloak.flink-demo-rbac.confluentdemo.local/realms/confluent
       confluent.oidc.idp.jwks.endpoint.uri: http://keycloak.keycloak.svc.cluster.local:8080/realms/confluent/protocol/openid-connect/certs
       confluent.oidc.idp.authorize.base.endpoint.uri: https://keycloak.flink-demo-rbac.confluentdemo.local/realms/confluent/protocol/openid-connect/auth
