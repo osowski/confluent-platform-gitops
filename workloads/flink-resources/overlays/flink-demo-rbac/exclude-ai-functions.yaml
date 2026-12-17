@@ -1,0 +1,60 @@
+# AI functions and the model server are not deployed on this variant. The
+# setup Job calls CMF over plain HTTP with a Keycloak service-account token;
+# CMF here serves HTTPS only and authorizes through the embedded MDS, where
+# that service account has no grant.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ai-functions-setup-script
+  namespace: flink
+$patch: delete
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ai-functions-setup-default
+  namespace: flink
+$patch: delete
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkStatement
+metadata:
+  name: create-ai-detect-anomalies
+  namespace: flink
+$patch: delete
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkStatement
+metadata:
+  name: create-ai-forecast
+  namespace: flink
+$patch: delete
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-server-ttm
+  namespace: flink
+$patch: delete
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-server-ttm-cache
+  namespace: flink
+$patch: delete
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-server-ttm
+  namespace: flink
+$patch: delete
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-server-ttm
+  namespace: flink
+$patch: delete

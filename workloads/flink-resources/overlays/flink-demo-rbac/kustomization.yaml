@@ -11,6 +11,7 @@ components:
 # Replaces the oauth component's CMFRestClass authentication with mTLS.
 patches:
   - path: cmfrestclass-mtls-patch.yaml
+  - path: exclude-ai-functions.yaml
 
 labels:
 - includeSelectors: false

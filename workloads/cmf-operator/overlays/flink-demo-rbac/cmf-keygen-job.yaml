@@ -87,35 +87,57 @@ spec:
             - |
               set -euo pipefail
 
-              echo "=== cmf-embedded-mds-keypair ==="
-              PUBLIC_KEY=$(kubectl get secret cmf-embedded-mds-keypair -n operator \
-                -o jsonpath='{.data.tokenPublicKey\.pem}' 2>/dev/null | base64 -d || true)
-              if echo "$PUBLIC_KEY" | grep -q "BEGIN PUBLIC KEY"; then
-                echo "Valid key pair already exists, nothing to do."
-              else
-                command -v openssl >/dev/null || { echo "openssl is required in this image"; exit 1; }
+              # Prints "absent", "complete" or "partial" for a Secret and the
+              # keys it must hold. Any kubectl failure other than NotFound
+              # aborts the Job: an unreadable Secret is never treated as
+              # absent, since writing over it would invalidate every issued
+              # token or the keystore already issued.
+              secret_state() {
+                local name=$1; shift
+                local out key value
+                if ! out=$(kubectl get secret "$name" -n operator -o name 2>&1); then
+                  if echo "$out" | grep -q NotFound; then echo absent; return 0; fi
+                  echo "cannot read secret $name: $out" >&2
+                  return 1
+                fi
+                for key in "$@"; do
+                  value=$(kubectl get secret "$name" -n operator -o "jsonpath={.data.${key//./\\.}}")
+                  if [ -z "$value" ]; then echo partial; return 0; fi
+                done
+                echo complete
+              }
+
+              require_absent_or_complete() {
+                if [ "$2" = partial ]; then
+                  echo "secret $1 exists but is missing keys; delete it deliberately to regenerate" >&2
+                  exit 1
+                fi
+              }
+
+              KEYPAIR_STATE=$(secret_state cmf-embedded-mds-keypair tokenKeypair.pem tokenPublicKey.pem)
+              PASSWORD_STATE=$(secret_state cfk-cmf-jks-passwords keystore-password truststore-password)
+              require_absent_or_complete cmf-embedded-mds-keypair "$KEYPAIR_STATE"
+              require_absent_or_complete cfk-cmf-jks-passwords "$PASSWORD_STATE"
+
+              echo "=== cmf-embedded-mds-keypair: $KEYPAIR_STATE ==="
+              if [ "$KEYPAIR_STATE" = absent ]; then
+                command -v openssl >/dev/null || { echo "openssl is required in this image" >&2; exit 1; }
                 openssl genrsa -out /tmp/tokenKeypair.pem 2048
                 openssl rsa -in /tmp/tokenKeypair.pem -outform PEM -pubout -out /tmp/tokenPublicKey.pem
                 kubectl create secret generic cmf-embedded-mds-keypair \
                   --from-file=tokenKeypair.pem=/tmp/tokenKeypair.pem \
                   --from-file=tokenPublicKey.pem=/tmp/tokenPublicKey.pem \
-                  --namespace operator --dry-run=client -o yaml | kubectl apply -f -
+                  --namespace operator
                 rm -f /tmp/tokenKeypair.pem /tmp/tokenPublicKey.pem
-                echo "Generated cmf-embedded-mds-keypair."
               fi
 
-              echo "=== cfk-cmf-jks-passwords ==="
-              EXISTING=$(kubectl get secret cfk-cmf-jks-passwords -n operator \
-                -o jsonpath='{.data.keystore-password}' 2>/dev/null | base64 -d || true)
-              if [ -n "$EXISTING" ]; then
-                echo "Password already exists, nothing to do."
-              else
+              echo "=== cfk-cmf-jks-passwords: $PASSWORD_STATE ==="
+              if [ "$PASSWORD_STATE" = absent ]; then
                 PASSWORD=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)
                 kubectl create secret generic cfk-cmf-jks-passwords \
                   --from-literal=keystore-password="$PASSWORD" \
                   --from-literal=truststore-password="$PASSWORD" \
-                  --namespace operator --dry-run=client -o yaml | kubectl apply -f -
-                echo "Generated cfk-cmf-jks-passwords."
+                  --namespace operator
               fi
           resources:
             requests:

@@ -88,15 +88,14 @@ spec:
                   -d '{"secret":"cmf-secret","attributes":{"oauth2.device.authorization.grant.enabled":"true"}}'
                 echo "CMF client secret and device authorization grant updated"
 
-                # optionalClientScopes must include offline_access -- CMF's own
+                # optionalClientScopes must include offline_access: CMF's own
                 # OidcTokenService always requests scope=openid+offline_access
                 # for its native SSO login, and Keycloak rejects the whole
                 # token exchange ("Offline tokens not allowed for the user or
                 # client") if the client has no offline_access scope wired.
-                # Same gap as controlcenter already had fixed in
-                # realm-configmap.yaml; needs the same live PUT here since a
-                # ConfigMap edit alone never reaches an already-provisioned
-                # realm (see comment on the Control Center PUT below).
+                # The same PUT is needed here because a ConfigMap edit alone
+                # never reaches an already-provisioned realm (see the comment
+                # on the Control Center PUT below).
                 echo "Updating CMF client scopes (offline_access for native SSO)..."
                 ALL_SCOPES=$(curl -sf -X GET "http://keycloak:8080/admin/realms/confluent/client-scopes" \
                   -H "Authorization: Bearer $ADMIN_TOKEN")
@@ -192,6 +191,33 @@ spec:
               else
                 echo "WARNING: Control Center client not found, may need realm re-import"
               fi
+
+              # Every realm user needs the offline_access and uma_authorization
+              # realm roles. Users imported statically do not get Keycloak's
+              # default-role assignment, and Keycloak rejects CMF's
+              # offline_access token request for a user without offline_access
+              # (CMF answers the SSO callback with a 500). Re-assigning an
+              # existing mapping is a no-op, so this is safe on every sync.
+              # Same curl-only parsing as above: the role id is serialized
+              # immediately before its name, and each user's id immediately
+              # before its username.
+              echo "Granting default realm roles to every realm user..."
+              ROLE_PAYLOAD="["
+              for role in offline_access uma_authorization; do
+                role_id=$(curl -sf -X GET "http://keycloak:8080/admin/realms/confluent/roles/$role" \
+                  -H "Authorization: Bearer $ADMIN_TOKEN" | grep -o "\"id\":\"[^\"]*\",\"name\":\"$role\"" | head -1 | sed -E 's/"id":"([^"]*)".*/\1/')
+                [ -n "$role_id" ] && ROLE_PAYLOAD="${ROLE_PAYLOAD}{\"id\":\"$role_id\",\"name\":\"$role\"},"
+              done
+              ROLE_PAYLOAD="${ROLE_PAYLOAD%,}]"
+              USER_IDS=$(curl -sf -X GET "http://keycloak:8080/admin/realms/confluent/users?max=1000" \
+                -H "Authorization: Bearer $ADMIN_TOKEN" | grep -o '"id":"[^"]*","username"' | sed -E 's/"id":"([^"]*)".*/\1/')
+              for user_id in $USER_IDS; do
+                curl -sf -X POST "http://keycloak:8080/admin/realms/confluent/users/$user_id/role-mappings/realm" \
+                  -H "Authorization: Bearer $ADMIN_TOKEN" \
+                  -H "Content-Type: application/json" \
+                  -d "$ROLE_PAYLOAD"
+              done
+              echo "Realm roles granted"
 
               # Ensure no cmf-ui client lingers -- CMF's native SSO
               # authenticates through the controlcenter client, not a
